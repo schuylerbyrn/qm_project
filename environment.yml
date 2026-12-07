@@ -1,0 +1,8 @@
+name: qm_project
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - matplotlib
+  - pytest

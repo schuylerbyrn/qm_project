@@ -1,0 +1,8 @@
+{
+  "env": {
+    "CLAUDE_CODE_FORK_SUBAGENT": "0"
+  },
+  "permissions": {
+    "deny": ["Agent(fork)", "Agent(general-purpose)", "Agent(claude)"]
+  }
+}

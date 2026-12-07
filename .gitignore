@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Generated output
+results/
+
+# Writer's temporary scratch tests
+tests/drafting/
+
+# Personal Claude Code files
+CLAUDE.local.md
+.claude/settings.local.json
