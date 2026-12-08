@@ -464,6 +464,18 @@ def test_far_side_of_the_time_average_is_exactly_one_half_for_even_n(n, delta):
     assert_allclose(float(far_side_probability(bar)), 0.5, atol=1e-14)
 
 
+@pytest.mark.parametrize("n", [4, 8])
+def test_far_side_one_half_holds_across_a_dense_delta_scan(n):
+    """Docstring: 'at every barrier height'. Scanned densely rather than at
+    seven points; this is a symmetry result so it should hold everywhere,
+    and each point costs only an 8x8 eigendecomposition."""
+    for delta in np.linspace(0.05, 50.0, 80):
+        bar = time_averaged_populations(barrier_h(n, float(delta)),
+                                        localized_state(n, 0))
+        assert_allclose(float(far_side_probability(bar)), 0.5, atol=1e-12)
+        assert_allclose(bar, bar[::-1], atol=1e-12)
+
+
 @pytest.mark.parametrize("delta", [0.0, 1.0, 4.0, 16.0, 32.0])
 def test_far_side_ratio_to_the_uniform_chain_is_identically_one(delta):
     """Docstring: the ratio P_bar_R(delta) / P_bar_R(0) is identically one for
@@ -764,12 +776,15 @@ def test_slow_period_unchanged_within_a_gap_between_weights():
 
 def test_slow_period_grows_monotonically_with_barrier_height():
     """Docstring: for the barrier chain at fixed N and b the period grows
-    rapidly, roughly exponentially, with delta."""
+    rapidly, roughly exponentially, with delta. Scanned densely (60 deltas),
+    not at a handful of points, since 'monotonically' is a claim about the
+    whole range; this costs only an 8x8 eigendecomposition per point."""
     n = 8
     psi0 = localized_state(n, 0)
+    deltas = np.linspace(0.0, 32.0, 60)
     periods = [
-        slow_oscillation_period(barrier_h(n, delta) if delta else uniform_h(n), psi0)
-        for delta in [0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+        slow_oscillation_period(barrier_h(n, d) if d else uniform_h(n), psi0)
+        for d in deltas
     ]
     assert np.all(np.diff(periods) > 0.0)
     assert periods[-1] / periods[0] > 1e5
@@ -827,42 +842,144 @@ def test_two_site_population_returns_only_after_the_full_period():
     assert_allclose(far[1], 0.0, atol=1e-14)
 
 
+@functools.lru_cache(maxsize=None)
 def arrival_ratio(delta, n=8, n_points=20001):
-    """r = arrival / T_slow, where the arrival is the time of the largest
-    far-side probability within one period. Located with argmax, not
-    first_peak_time: see the plateau test below."""
+    """(r, max P_R) with r = arrival / T_slow, the arrival being the time of
+    the largest far-side probability within one period. Located with argmax,
+    not first_peak_time: see the plateau tests below.
+
+    20001 samples per period is used for the scans. The docstring puts the
+    sampling sensitivity of r at about 1e-4 across an 80x range of density
+    from 20001 upward, which is two to three orders of magnitude below every
+    bound asserted here; 5001 is explicitly too coarse and is not used.
+    """
     h = barrier_h(n, delta)
     period = slow_oscillation_period(h, localized_state(n, 0))
     times, far = far_side_trace(h, n, n_points, period)
-    return times[int(np.argmax(far))] / period, far
+    return times[int(np.argmax(far))] / period, float(far.max())
 
 
-@pytest.mark.parametrize("delta", [1.0, 2.0, 5.0, 10.0, 20.0, 44.7, 100.0])
-def test_arrival_ratio_within_the_documented_whole_range_bound(delta):
-    """Docstring: with r = arrival / T_slow, |r - 0.5| <= 0.04 for
-    delta/t >= 1, and a test covering the whole range should allow
-    |r - 0.5| <= 0.05. Asserted against the documented bound rather than a
-    hand-picked number, because the approach to 0.5 is not monotone."""
-    r, far = arrival_ratio(delta)
-    assert abs(r - 0.5) <= 0.05
-    assert far.max() > 0.5
+# Bands and their documented max |r - 0.5|, from the dense scan in the
+# docstring. The seven "illustrative" single deltas are deliberately not
+# used to bound anything: that sparse sampling is what produced a bound four
+# times too small.
+DELTA_BANDS = [(1.0, 2.0), (2.0, 3.0), (3.0, 5.0), (5.0, 10.0),
+               (10.0, 20.0), (20.0, 40.0), (40.0, 100.0)]
+DOCUMENTED_BAND_MAX = {(1.0, 2.0): 0.161, (2.0, 3.0): 0.112, (3.0, 5.0): 0.0748,
+                       (5.0, 10.0): 0.0323, (10.0, 20.0): 0.0252,
+                       (20.0, 40.0): 0.0118, (40.0, 100.0): 0.0022}
+
+BAND_POINTS = 21  # the docstring's scan density; it also lands exactly on
+# every quoted worst-case delta (1.15, 2.15, 3.00, 8.00, 10.0, 20.0, 49.0).
 
 
-@pytest.mark.parametrize("delta", [44.7, 100.0])
-def test_arrival_ratio_tight_bound_for_tall_barriers(delta):
-    """Docstring: |r - 0.5| <= 0.005 holds only for delta/t of roughly 40 and
-    above, where the dynamics is a clean two-level beat."""
-    r, _ = arrival_ratio(delta)
-    assert abs(r - 0.5) <= 0.005
+def band_deviations(lo, hi, points=BAND_POINTS):
+    """|r - 0.5| at `points` deltas spanning [lo, hi] inclusive."""
+    return np.array([abs(arrival_ratio(float(d))[0] - 0.5)
+                     for d in np.linspace(lo, hi, points)])
 
 
-def test_arrival_ratio_tight_bound_fails_at_small_delta():
-    """Docstring: the 0.005 bound holds only above delta/t of about 40. At
-    delta/t = 1 and 10 the ratio is an order of magnitude further off, which
-    is why the whole-range bound is 0.05."""
-    for delta in [1.0, 10.0]:
-        r, _ = arrival_ratio(delta)
-        assert abs(r - 0.5) > 0.005
+@pytest.mark.parametrize("band", DELTA_BANDS)
+def test_arrival_ratio_whole_range_bound_scanned_densely(band):
+    """Docstring: a test should assert |r - 0.5| <= 0.20 over delta/t >= 1.
+    Scanned densely per band, because a handful of fixed deltas understates
+    the deviation."""
+    assert band_deviations(*band).max() <= 0.20
+
+
+@pytest.mark.parametrize("band", [b for b in DELTA_BANDS if b[0] >= 5.0])
+def test_arrival_ratio_bound_from_delta_five_scanned_densely(band):
+    """Docstring: |r - 0.5| <= 0.05 from delta/t >= 5."""
+    assert band_deviations(*band).max() <= 0.05
+
+
+@pytest.mark.parametrize("band", [(40.0, 50.0), (40.0, 100.0), (95.0, 105.0)])
+def test_arrival_ratio_tight_bound_above_delta_forty(band):
+    """Docstring: |r - 0.5| <= 0.005 above delta/t of about 40; over 11
+    values spanning 40 to 50 the max is 0.0037 and over 95 to 105 it is
+    0.0007, so the tightening is band-wide and not two lucky points."""
+    assert band_deviations(*band, points=11).max() <= 0.005
+
+
+@pytest.mark.parametrize("band", DELTA_BANDS)
+def test_band_maxima_do_not_exceed_the_documented_scan(band):
+    """Docstring: the per-band maxima of a dense scan. Checked as an upper
+    bound with 30 percent headroom, since argmax over near-equal ripples can
+    pick a neighbour on a different eigensolver."""
+    assert band_deviations(*band).max() <= 1.3 * DOCUMENTED_BAND_MAX[band]
+
+
+def test_sparse_sampling_understates_the_bound():
+    """Docstring: the seven illustrative deltas are too sparse to bound
+    anything; the bound for delta/t >= 1 was once 0.04 and the true figure is
+    four times larger. This pins the defect: the sparse set stays under 0.05
+    while the dense scan of the very first band does not."""
+    sparse = max(abs(arrival_ratio(d)[0] - 0.5)
+                 for d in [1.0, 2.0, 5.0, 10.0, 20.0, 44.7, 100.0])
+    assert sparse <= 0.05
+    assert band_deviations(1.0, 2.0).max() > 0.05
+
+
+@pytest.mark.parametrize("band", [(1.0, 2.0), (8.0, 12.0)])
+def test_tight_bound_does_not_hold_below_delta_forty(band):
+    """Docstring: |r - 0.5| <= 0.005 holds only above delta/t of about 40.
+    Confirmed against band scans rather than two fixed deltas."""
+    assert band_deviations(*band).max() > 0.005
+
+
+def test_far_side_probability_reaches_most_of_the_chain_in_every_band():
+    """The arrival really is an arrival: P_R gets well past half in every
+    band scanned."""
+    for lo, hi in DELTA_BANDS:
+        for d in np.linspace(lo, hi, 5):
+            assert arrival_ratio(float(d))[1] > 0.5
+
+
+def test_arrival_ratio_is_not_monotone_in_delta():
+    """Docstring: the deviation is scatter from which plateau ripple is
+    tallest, not a convergence error, so r is not a smooth function of delta.
+    Scanning delta/t from 8 to 12 in steps of 0.5 gives r = 0.468, 0.523,
+    0.507, 0.491, 0.475, 0.521, 0.501, 0.483, 0.519."""
+    ratios = np.array([arrival_ratio(float(d))[0]
+                       for d in np.arange(8.0, 12.5, 0.5)])
+    signs = np.sign(np.diff(ratios))
+    assert np.count_nonzero(np.diff(signs) != 0) >= 2
+
+
+def test_arrival_ratio_stable_under_sampling_density():
+    """Docstring: the answer is reproducible and stable to about 1e-4 across
+    an 80x range of sampling density from 20001 upward. (5001 is explicitly
+    too coarse and is not tested.)"""
+    ratios = [arrival_ratio(44.7, n_points=m)[0]
+              for m in [20001, 100001, 400001]]
+    assert max(ratios) - min(ratios) < 1e-3
+
+
+def plateau_ripple_heights(delta, lo=0.40, hi=0.60, n_points=100001):
+    """Heights of the local maxima of P_R within r in [lo, hi]."""
+    n = 8
+    h = barrier_h(n, delta)
+    period = slow_oscillation_period(h, localized_state(n, 0))
+    times, far = far_side_trace(h, n, n_points, period)
+    window = far[(times / period >= lo) & (times / period <= hi)]
+    interior = window[1:-1]
+    return interior[(interior > window[:-2]) & (interior > window[2:])]
+
+
+def test_plateau_ripples_shrink_relative_to_the_slow_beat_as_delta_grows():
+    """Docstring: in the band r in [0.40, 0.60] the ripple heights span 0.544
+    to 0.989 at delta/t = 5 and 0.892 to 1.000 at 44.7 -- the ripples shrink
+    relative to the slow beat as the barrier grows, until essentially one
+    feature is left. Only the spans are asserted; ripple counts are
+    sampling-dependent and are deliberately not pinned."""
+    shallow = plateau_ripple_heights(5.0)
+    tall = plateau_ripple_heights(44.7)
+    shallow_span = shallow.max() - shallow.min()
+    tall_span = tall.max() - tall.min()
+    assert shallow_span > 0.3
+    assert tall_span < 0.2
+    assert shallow_span > 2.0 * tall_span
+    assert tall.max() > 0.95
 
 
 def test_tall_barrier_transfer_is_essentially_complete_and_reversible():
@@ -929,6 +1046,19 @@ def test_first_peak_time_lands_on_the_plateau_edge_not_its_centre():
     assert edge < arrival
     assert edge < 0.25 * period
     assert arrival / edge > 3.0
+
+
+def test_first_peak_edge_approaches_a_quarter_period_for_a_tall_barrier():
+    """Docstring: with a 0.5 threshold the first-peak answer approaches
+    T_slow / 4 for tall barriers (r = 0.247 at delta/t = 44.7) but falls well
+    short of it at small delta (r = 0.116 at delta/t = 5)."""
+    n = 8
+    for delta, expected in [(44.7, 0.247), (5.0, 0.116)]:
+        h = barrier_h(n, delta)
+        period = slow_oscillation_period(h, localized_state(n, 0))
+        times, far = far_side_trace(h, n, 20001, period)
+        edge = first_peak_time(times, far, 0.5) / period
+        assert edge == pytest.approx(expected, abs=0.02)
 
 
 def test_half_period_beats_the_naive_crossing_time_reading():
