@@ -496,6 +496,42 @@ def test_real_initial_state_is_allowed():
 
 
 # --------------------------------------------------------------------------
+# Revision 3: documented dtype acceptance (no integer-division surprise)
+# --------------------------------------------------------------------------
+
+def test_integer_initial_state_matches_its_float_equivalent():
+    """Docstring: any dtype convertible to complex128 is accepted, including
+    integer arrays such as numpy.array([1, 0, 0]); conversion happens before
+    any arithmetic."""
+    times = np.array([0.0, 0.3, 2.0])
+    out_int = propagate(uniform_h(3), np.array([1, 0, 0]), times)
+    out_float = propagate(uniform_h(3), np.array([1.0, 0.0, 0.0]), times)
+    assert out_int.dtype == np.complex128
+    assert_allclose(out_int, out_float, atol=0.0)
+
+
+def test_integer_times_match_their_float_equivalent():
+    """Docstring: integer times such as numpy.arange(100) are converted before
+    any arithmetic and suffer no integer-division or dtype surprise."""
+    psi0 = localized_state(4, 0)
+    out_int = propagate(uniform_h(4), psi0, np.arange(5))
+    out_float = propagate(uniform_h(4), psi0, np.arange(5).astype(float))
+    assert out_int.dtype == np.complex128
+    assert_allclose(out_int, out_float, atol=0.0)
+
+
+def test_integer_hamiltonian_matches_its_float_equivalent():
+    """Docstring: any real dtype convertible to float64 is accepted for the
+    hamiltonian, including integer arrays."""
+    h_int = np.array([[0, -1], [-1, 0]])
+    times = np.array([0.0, 0.7, 1.9])
+    out_int = propagate(h_int, localized_state(2, 0), times)
+    out_float = propagate(uniform_h(2), localized_state(2, 0), times)
+    assert out_int.dtype == np.complex128
+    assert_allclose(out_int, out_float, atol=0.0)
+
+
+# --------------------------------------------------------------------------
 # site_populations
 # --------------------------------------------------------------------------
 
