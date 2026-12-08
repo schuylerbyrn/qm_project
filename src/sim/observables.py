@@ -347,17 +347,33 @@ def slow_oscillation_period(
       ``T_slow`` is ``0.78`` at ``delta = 0``, ``0.72`` at
       ``delta / t = 5`` and ``0.037`` at ``delta / t = 44.7``.
 
-    - How close the crossing is to ``T_slow / 2``: taking the arrival as
-      the time at which the far-side probability is largest within one
-      period, for ``N = 8``, ``b = 1.5``, the arrival divided by
-      ``T_slow`` is ``0.5386`` at ``delta / t = 1``, ``0.5180`` at 2,
-      ``0.5205`` at 5, ``0.4748`` at 10, ``0.5118`` at 20, ``0.4964`` at
-      44.7 and ``0.50013`` at 100. So the arrival sits within about 8
-      percent of ``T_slow / 2`` for ``delta / t >= 1`` and tightens
-      towards it as the barrier grows and the dynamics becomes a clean
-      two-level beat -- but not monotonically point by point, so a test
-      wanting to cover the whole range needs a tolerance near 10 percent,
-      and 1 percent holds only for ``delta / t`` of roughly 40 and above.
+    - How close the crossing is to ``T_slow / 2``, stated as the
+      dimensionless ratio ``r = arrival / T_slow``, which is free of any
+      normalization ambiguity (the crossing is at ``r = 1 / 2`` exactly
+      in the two-level limit). Taking the arrival as the time at which
+      the far-side probability is largest within one period, for
+      ``N = 8``, ``b = 1.5``:
+
+      =============  ========  ===============
+      ``delta / t``  ``r``     ``|r - 0.5|``
+      =============  ========  ===============
+      1              0.5386    0.0386
+      2              0.5180    0.0180
+      5              0.5205    0.0205
+      10             0.4748    0.0252
+      20             0.5118    0.0118
+      44.7           0.4964    0.0036
+      100            0.50013   0.00013
+      =============  ========  ===============
+
+      So ``|r - 0.5| <= 0.04`` for ``delta / t >= 1``, equivalently the
+      arrival is within 8 percent *of* ``T_slow / 2`` (4 percent of
+      ``T_slow``). It tightens towards ``0.5`` as the barrier grows and
+      the dynamics becomes a clean two-level beat, but not monotonically
+      point by point: ``delta / t = 10`` is further off than 5. A test
+      covering the whole range should therefore allow
+      ``|r - 0.5| <= 0.05``; ``|r - 0.5| <= 0.005`` holds only for
+      ``delta / t`` of roughly 40 and above.
 
     - Locating that arrival needs the **maximum** of the far-side trace,
       not :func:`first_peak_time`: ``P_R(t)`` sits on a broad plateau
