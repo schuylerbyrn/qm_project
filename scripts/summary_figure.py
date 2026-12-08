@@ -114,20 +114,22 @@ def plot_dynamics(axes, times_fs: np.ndarray, populations: np.ndarray,
 def plot_periods(axes, kcal: np.ndarray, seconds: np.ndarray) -> None:
     """Draw the slow oscillation period against barrier height."""
     axes.loglog(kcal, seconds, "o-", ms=4, color="C0")
-    axes.set_ylabel("slow oscillation period (s)", fontsize=12)
+    axes.set_ylabel("slow oscillation\nperiod (s)", fontsize=12)
 
 
 def plot_far_side(axes, kcal: np.ndarray, max_far: np.ndarray, window_fs: float) -> None:
     """Draw the largest far-side probability against barrier height."""
     axes.loglog(kcal, max_far, "^-", ms=4, color="C2")
     axes.set_xlabel("barrier height, centre minus end (kcal/mol)", fontsize=12)
-    axes.set_ylabel(f"max $P_R$ within {window_fs:.0f} fs", fontsize=12)
+    axes.set_ylabel(f"max $P_R$ reached\nwithin {window_fs:.0f} fs", fontsize=12)
 
 
 def mark_literature_window(axes, legend_loc: str) -> None:
-    """Shade the literature barrier range on a sweep panel."""
-    axes.axvspan(*LITERATURE_BARRIER_KCAL, color="0.8", alpha=0.6, zorder=0,
+    """Shade the literature barrier range and mark its centre on a sweep panel."""
+    axes.axvspan(*LITERATURE_BARRIER_KCAL, color="0.75", alpha=0.7, zorder=0,
                  label="literature barrier, 8-9 kcal/mol")
+    axes.axvline(np.mean(LITERATURE_BARRIER_KCAL), color="k", ls="--", lw=1.4,
+                 zorder=3)
     axes.legend(fontsize=11, loc=legend_loc)
 
 
@@ -140,15 +142,21 @@ def add_reduced_axis(axes, coupling_mev: float) -> None:
 
 def save_figure(args, times_fs, populations, peak_fs, peak_value, kcal, seconds, max_far) -> None:
     """Assemble and write the three-panel summary figure."""
-    figure, axes = plt.subplots(3, 1, figsize=(13, 10))
-    plot_dynamics(axes[0], times_fs, populations, peak_fs, peak_value, args.n_sites)
-    plot_periods(axes[1], kcal, seconds)
-    plot_far_side(axes[2], kcal, max_far, args.t_max_fs)
-    for panel, legend_loc in ((axes[1], "upper left"), (axes[2], "lower left")):
+    figure = plt.figure(figsize=(13, 8))
+    outer = figure.add_gridspec(2, 1, height_ratios=(1.0, 2.0), hspace=0.38,
+                                top=0.93, bottom=0.08, left=0.07, right=0.98)
+    sweep = outer[1].subgridspec(2, 1, hspace=0.07)
+    dynamics = figure.add_subplot(outer[0])
+    periods = figure.add_subplot(sweep[0])
+    far_side = figure.add_subplot(sweep[1], sharex=periods)
+    plot_dynamics(dynamics, times_fs, populations, peak_fs, peak_value, args.n_sites)
+    plot_periods(periods, kcal, seconds)
+    plot_far_side(far_side, kcal, max_far, args.t_max_fs)
+    for panel, legend_loc in ((periods, "upper left"), (far_side, "lower left")):
         panel.set_xlim(kcal[0], kcal[-1])
         mark_literature_window(panel, legend_loc)
-    add_reduced_axis(axes[1], args.coupling_mev)
-    figure.tight_layout()
+    periods.tick_params(labelbottom=False)
+    add_reduced_axis(periods, args.coupling_mev)
     figure.savefig(figure_path("summary.png"), dpi=150)
 
 
