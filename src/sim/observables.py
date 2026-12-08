@@ -354,16 +354,20 @@ def slow_oscillation_period(
       the far-side probability is largest within one period, for
       ``N = 8``, ``b = 1.5``:
 
+      The arrival is an ``argmax`` over a rippled plateau, so the last
+      digit moves with the sampling; three significant figures is all it
+      is worth.
+
       =============  ========  ===============
       ``delta / t``  ``r``     ``|r - 0.5|``
       =============  ========  ===============
-      1              0.5386    0.0386
-      2              0.5180    0.0180
-      5              0.5205    0.0205
-      10             0.4748    0.0252
-      20             0.5118    0.0118
-      44.7           0.4964    0.0036
-      100            0.50013   0.00013
+      1              0.539     0.0386
+      2              0.518     0.0180
+      5              0.521     0.0205
+      10             0.475     0.0252
+      20             0.512     0.0118
+      44.7           0.496     0.00357
+      100            0.500     0.000133
       =============  ========  ===============
 
       So ``|r - 0.5| <= 0.04`` for ``delta / t >= 1``, equivalently the
@@ -377,11 +381,15 @@ def slow_oscillation_period(
 
     - Locating that arrival needs the **maximum** of the far-side trace,
       not :func:`first_peak_time`: ``P_R(t)`` sits on a broad plateau
-      spanning roughly ``0.25`` to ``0.75`` of the period and carrying
-      fast small ripples, so the first peak clearing any height threshold
-      lands on the plateau's leading edge near ``T_slow / 4`` rather than
-      at its centre (at ``delta / t = 5`` a ``0.5`` threshold gives
-      ``274`` against the correct ``1225``).
+      spanning roughly ``0.25`` to ``0.75`` of the period for a tall
+      barrier and carrying fast small ripples, so the first peak clearing
+      any height threshold lands on the plateau's **leading edge** rather
+      than at its centre. How far short depends on the regime: with a
+      ``0.5`` threshold the answer approaches ``T_slow / 4`` for tall
+      barriers (``r = 0.247`` at ``delta / t = 44.7``) but falls well
+      short of it at small ``delta`` (``r = 0.116`` at ``delta / t = 5``,
+      nearer a tenth of the period, giving ``274`` against the correct
+      ``1225``).
     - Uniform chain with ``N = 2`` and the proton on site 0: both weights
       are ``1 / 2``, the gap is exactly ``2``, so the period is exactly
       ``pi`` -- the Rabi period of ``sin^2 t``, whose complete transfer
