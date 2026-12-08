@@ -124,13 +124,18 @@ def plot_far_side(axes, kcal: np.ndarray, max_far: np.ndarray, window_fs: float)
     axes.set_ylabel(f"max $P_R$ reached\nwithin {window_fs:.0f} fs", fontsize=12)
 
 
-def mark_literature_window(axes, legend_loc: str) -> None:
-    """Shade the literature barrier range and mark its centre on a sweep panel."""
+def mark_literature_window(axes, legend_loc: str | None) -> None:
+    """Shade the literature barrier range and mark its centre on a sweep panel.
+
+    The two sweep panels share an x-axis, so only the upper one carries the
+    legend; pass ``None`` to shade without a legend box.
+    """
     axes.axvspan(*LITERATURE_BARRIER_KCAL, color="0.75", alpha=0.7, zorder=0,
                  label="literature barrier, 8-9 kcal/mol")
     axes.axvline(np.mean(LITERATURE_BARRIER_KCAL), color="k", ls="--", lw=1.4,
                  zorder=3)
-    axes.legend(fontsize=11, loc=legend_loc)
+    if legend_loc is not None:
+        axes.legend(fontsize=11, loc=legend_loc)
 
 
 def add_reduced_axis(axes, coupling_mev: float) -> None:
@@ -152,7 +157,7 @@ def save_figure(args, times_fs, populations, peak_fs, peak_value, kcal, seconds,
     plot_dynamics(dynamics, times_fs, populations, peak_fs, peak_value, args.n_sites)
     plot_periods(periods, kcal, seconds)
     plot_far_side(far_side, kcal, max_far, args.t_max_fs)
-    for panel, legend_loc in ((periods, "upper left"), (far_side, "lower left")):
+    for panel, legend_loc in ((periods, "upper left"), (far_side, None)):
         panel.set_xlim(kcal[0], kcal[-1])
         mark_literature_window(panel, legend_loc)
     periods.tick_params(labelbottom=False)
