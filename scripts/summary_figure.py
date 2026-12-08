@@ -27,6 +27,8 @@ from sim.propagate import localized_state, propagate, site_populations
 from sim.units import reduced_barrier_height, time_unit_ps
 
 SHOWN_SITES = (1, 2, 4, 8)
+PERIOD_COLOR = "C0"
+FAR_SIDE_COLOR = "C2"
 LITERATURE_BARRIER_KCAL = (8.0, 9.0)
 
 
@@ -112,30 +114,50 @@ def plot_dynamics(axes, times_fs: np.ndarray, populations: np.ndarray,
 
 
 def plot_periods(axes, kcal: np.ndarray, seconds: np.ndarray) -> None:
-    """Draw the slow oscillation period against barrier height."""
-    axes.loglog(kcal, seconds, "o-", ms=4, color="C0")
-    axes.set_ylabel("slow oscillation\nperiod (s)", fontsize=12)
+    """Draw the slow oscillation period on the left-hand axis."""
+    axes.loglog(kcal, seconds, "o-", ms=4, color=PERIOD_COLOR,
+                label="slow oscillation period (left)")
+    axes.set_xlabel("barrier height, centre minus end (kcal/mol)", fontsize=12)
+    axes.set_ylabel("slow oscillation period (s)", fontsize=12, color=PERIOD_COLOR)
+    _color_y_axis(axes, PERIOD_COLOR, "left")
+    axes.grid(True, which="major", axis="both", alpha=0.3)
 
 
 def plot_far_side(axes, kcal: np.ndarray, max_far: np.ndarray, window_fs: float) -> None:
-    """Draw the largest far-side probability against barrier height."""
-    axes.loglog(kcal, max_far, "^-", ms=4, color="C2")
-    axes.set_xlabel("barrier height, centre minus end (kcal/mol)", fontsize=12)
-    axes.set_ylabel(f"max $P_R$ reached\nwithin {window_fs:.0f} fs", fontsize=12)
+    """Draw the largest far-side probability on the right-hand axis."""
+    axes.loglog(kcal, max_far, "^-", ms=4, color=FAR_SIDE_COLOR,
+                label=f"max $P_R$ within {window_fs:.0f} fs (right)")
+    axes.set_ylabel(f"max $P_R$ reached within {window_fs:.0f} fs", fontsize=12,
+                    color=FAR_SIDE_COLOR)
+    _color_y_axis(axes, FAR_SIDE_COLOR, "right")
+    axes.grid(False)
 
 
-def mark_literature_window(axes, legend_loc: str | None) -> None:
-    """Shade the literature barrier range and mark its centre on a sweep panel.
+def _color_y_axis(axes, color: str, side: str) -> None:
+    """Tint one y-axis spine, ticks and tick labels to match its curve."""
+    axes.tick_params(axis="y", colors=color, which="both")
+    axes.spines[side].set_color(color)
 
-    The two sweep panels share an x-axis, so only the upper one carries the
-    legend; pass ``None`` to shade without a legend box.
+
+def mark_literature_window(span_axes, line_axes) -> None:
+    """Shade the literature barrier range once, behind both curves.
+
+    The dashed centre line is drawn on the upper (twinned) axes so that it
+    sits above both curves, while the shaded span is drawn on the lower one
+    so that it sits below them.
     """
-    axes.axvspan(*LITERATURE_BARRIER_KCAL, color="0.75", alpha=0.7, zorder=0,
-                 label="literature barrier, 8-9 kcal/mol")
-    axes.axvline(np.mean(LITERATURE_BARRIER_KCAL), color="k", ls="--", lw=1.4,
-                 zorder=3)
-    if legend_loc is not None:
-        axes.legend(fontsize=11, loc=legend_loc)
+    span_axes.axvspan(*LITERATURE_BARRIER_KCAL, color="0.75", alpha=0.7, zorder=0,
+                      label="literature barrier, 8-9 kcal/mol")
+    line_axes.axvline(np.mean(LITERATURE_BARRIER_KCAL), color="k", ls="--", lw=1.4,
+                      zorder=5)
+
+
+def combined_legend(left_axes, right_axes) -> None:
+    """Build one legend from the handles of both twinned axes."""
+    handles, labels = left_axes.get_legend_handles_labels()
+    extra = right_axes.get_legend_handles_labels()
+    left_axes.legend(handles + extra[0], labels + extra[1], fontsize=11,
+                     loc="center left", framealpha=0.95).set_zorder(10)
 
 
 def add_reduced_axis(axes, coupling_mev: float) -> None:
@@ -146,21 +168,19 @@ def add_reduced_axis(axes, coupling_mev: float) -> None:
 
 
 def save_figure(args, times_fs, populations, peak_fs, peak_value, kcal, seconds, max_far) -> None:
-    """Assemble and write the three-panel summary figure."""
-    figure = plt.figure(figsize=(13, 8))
-    outer = figure.add_gridspec(2, 1, height_ratios=(1.0, 2.0), hspace=0.38,
-                                top=0.93, bottom=0.08, left=0.07, right=0.98)
-    sweep = outer[1].subgridspec(2, 1, hspace=0.07)
-    dynamics = figure.add_subplot(outer[0])
-    periods = figure.add_subplot(sweep[0])
-    far_side = figure.add_subplot(sweep[1], sharex=periods)
+    """Assemble and write the two-panel summary figure."""
+    figure = plt.figure(figsize=(13, 6))
+    grid = figure.add_gridspec(2, 1, height_ratios=(1.0, 1.15), hspace=0.62,
+                               top=0.93, bottom=0.11, left=0.07, right=0.92)
+    dynamics = figure.add_subplot(grid[0])
+    periods = figure.add_subplot(grid[1])
+    far_side = periods.twinx()
     plot_dynamics(dynamics, times_fs, populations, peak_fs, peak_value, args.n_sites)
     plot_periods(periods, kcal, seconds)
     plot_far_side(far_side, kcal, max_far, args.t_max_fs)
-    for panel, legend_loc in ((periods, "upper left"), (far_side, None)):
-        panel.set_xlim(kcal[0], kcal[-1])
-        mark_literature_window(panel, legend_loc)
-    periods.tick_params(labelbottom=False)
+    periods.set_xlim(kcal[0], kcal[-1])
+    mark_literature_window(periods, far_side)
+    combined_legend(periods, far_side)
     add_reduced_axis(periods, args.coupling_mev)
     figure.savefig(figure_path("summary.png"), dpi=150)
 
