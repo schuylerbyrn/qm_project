@@ -27,7 +27,8 @@ from sim.propagate import localized_state, propagate, site_populations
 from sim.units import reduced_barrier_height, time_unit_ps
 
 SHOWN_SITES = (1, 2, 4, 8)
-PERIOD_COLOR = "C0"
+CROSSING_COLOR = "C0"
+ARRIVAL_COLOR = "navy"
 FAR_SIDE_COLOR = "C2"
 LITERATURE_BARRIER_KCAL = (8.0, 9.0)
 
@@ -44,6 +45,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--kcal-min", type=float, default=0.1, help="lowest barrier (kcal/mol)")
     parser.add_argument("--kcal-max", type=float, default=20.0, help="highest barrier (kcal/mol)")
     parser.add_argument("--n-delta", type=int, default=40, help="sweep points")
+    parser.add_argument("--arrival-samples", type=int, default=40001,
+                        help="samples per slow period for the measured arrival")
     return parser.parse_args()
 
 
@@ -62,19 +65,39 @@ def uniform_dynamics(args: argparse.Namespace, fs_per_unit: float) -> tuple:
 
 def barrier_observables(
     args: argparse.Namespace, delta: float, window: float
-) -> tuple[float, float]:
-    """Return (slow period in reduced units, max far-side probability) at one height.
+) -> tuple[float, float, float]:
+    """Return (slow period, measured first arrival, max far-side probability).
 
-    The far-side maximum is taken over a fixed observation window, the same
-    one as the top panel, so the panel shows how much of the proton reaches
-    the far side on that timescale rather than over infinite time.
+    Times are in reduced units. The far-side maximum is taken over a fixed
+    observation window, the same one as the top panel, so it says how much
+    of the proton reaches the far side on that timescale rather than over
+    infinite time. The arrival time is measured separately, over one full
+    slow period.
     """
     hamiltonian = chain_hamiltonian(delta * dipole_barrier_profile(args.n_sites, args.b))
     initial = localized_state(args.n_sites, 0)
     period = _period_or_exit(hamiltonian, initial, delta)
     times = np.linspace(0.0, window, args.n_times)
     populations = site_populations(propagate(hamiltonian, initial, times))
-    return period, float(far_side_probability(populations).max())
+    return (period, measured_arrival(args, hamiltonian, initial, period),
+            float(far_side_probability(populations).max()))
+
+
+def measured_arrival(args: argparse.Namespace, hamiltonian: np.ndarray,
+                     initial: np.ndarray, period: float) -> float:
+    """Return the time at which P_R(t) is largest over one slow period.
+
+    This is the arrival of the proton on the far side read off the site
+    populations, independently of the eigenvalue spectrum. The maximum is
+    used rather than the first local peak because P_R sits on a broad
+    plateau carrying fast small ripples, and the first ripple to clear any
+    height threshold precedes the plateau centre.
+    """
+    times = np.linspace(0.0, period, args.arrival_samples)
+    far_side = far_side_probability(
+        site_populations(propagate(hamiltonian, initial, times))
+    )
+    return float(times[far_side.argmax()])
 
 
 def _period_or_exit(hamiltonian: np.ndarray, initial: np.ndarray, delta: float) -> float:
@@ -91,9 +114,20 @@ def _period_or_exit(hamiltonian: np.ndarray, initial: np.ndarray, delta: float) 
 
 def report(peak_time_units: float, peak_value: float, fs_per_unit: float) -> None:
     """Print the uniform-wire first-arrival time in both unit systems."""
-    print(f"uniform wire first arrival at site N:")
+    print("uniform wire first arrival at site N:")
     print(f"  {peak_time_units:.6g} hbar/t = {peak_time_units * fs_per_unit:.6g} fs")
     print(f"  peak population reached there: {peak_value:.6g}")
+
+
+def report_barrier_times(kcal: np.ndarray, periods: np.ndarray, arrivals: np.ndarray,
+                         seconds_per_unit: float) -> None:
+    """Print the full period, the one-way crossing time and the measured arrival."""
+    print("\nbarrier sweep (the slow period is a full there-and-back cycle,")
+    print("so the one-way crossing time is half of it):")
+    print("  kcal/mol   T_slow (s)   crossing T_slow/2 (s)   measured arrival (s)")
+    for barrier, period, arrival in zip(kcal, periods, arrivals):
+        print(f"  {barrier:8.3g}   {period * seconds_per_unit:10.4g}   "
+              f"{period * seconds_per_unit / 2:21.4g}   {arrival * seconds_per_unit:20.4g}")
 
 
 def plot_dynamics(axes, times_fs: np.ndarray, populations: np.ndarray,
@@ -113,13 +147,15 @@ def plot_dynamics(axes, times_fs: np.ndarray, populations: np.ndarray,
     axes.legend(ncol=4, fontsize=11, loc="upper right")
 
 
-def plot_periods(axes, kcal: np.ndarray, seconds: np.ndarray) -> None:
-    """Draw the slow oscillation period on the left-hand axis."""
-    axes.loglog(kcal, seconds, "o-", ms=4, color=PERIOD_COLOR,
-                label="slow oscillation period (left)")
+def plot_times(axes, kcal: np.ndarray, crossing_s: np.ndarray, arrival_s: np.ndarray) -> None:
+    """Draw the crossing time and the measured arrival on the left-hand axis."""
+    axes.loglog(kcal, crossing_s, "o-", ms=4, color=CROSSING_COLOR,
+                label=r"crossing time $T_{slow}/2$ (left)")
+    axes.loglog(kcal, arrival_s, "x--", ms=6, lw=1.4, color=ARRIVAL_COLOR,
+                label=r"measured first arrival of $P_R$ (left)")
     axes.set_xlabel("barrier height, centre minus end (kcal/mol)", fontsize=12)
-    axes.set_ylabel("slow oscillation period (s)", fontsize=12, color=PERIOD_COLOR)
-    _color_y_axis(axes, PERIOD_COLOR, "left")
+    axes.set_ylabel("crossing time (s)", fontsize=12, color=CROSSING_COLOR)
+    _color_y_axis(axes, CROSSING_COLOR, "left")
     axes.grid(True, which="major", axis="both", alpha=0.3)
 
 
@@ -167,7 +203,8 @@ def add_reduced_axis(axes, coupling_mev: float) -> None:
     top.set_xlabel(r"barrier height $\delta / t$ (reduced units)", fontsize=12)
 
 
-def save_figure(args, times_fs, populations, peak_fs, peak_value, kcal, seconds, max_far) -> None:
+def save_figure(args, times_fs, populations, peak_fs, peak_value, kcal,
+                crossing_s, arrival_s, max_far) -> None:
     """Assemble and write the two-panel summary figure."""
     figure = plt.figure(figsize=(13, 6))
     grid = figure.add_gridspec(2, 1, height_ratios=(1.0, 1.15), hspace=0.62,
@@ -176,7 +213,7 @@ def save_figure(args, times_fs, populations, peak_fs, peak_value, kcal, seconds,
     periods = figure.add_subplot(grid[1])
     far_side = periods.twinx()
     plot_dynamics(dynamics, times_fs, populations, peak_fs, peak_value, args.n_sites)
-    plot_periods(periods, kcal, seconds)
+    plot_times(periods, kcal, crossing_s, arrival_s)
     plot_far_side(far_side, kcal, max_far, args.t_max_fs)
     periods.set_xlim(kcal[0], kcal[-1])
     mark_literature_window(periods, far_side)
@@ -196,19 +233,25 @@ def main() -> None:
     kcal = np.logspace(np.log10(args.kcal_min), np.log10(args.kcal_max), args.n_delta)
     deltas = np.array([reduced_barrier_height(k, args.coupling_mev) for k in kcal])
     window = args.t_max_fs / fs_per_unit
-    periods, max_far = np.array(
+    periods, arrivals, max_far = np.array(
         [barrier_observables(args, delta, window) for delta in deltas]
     ).T
-    seconds = periods * time_unit_ps(args.coupling_mev) * 1e-12
+    seconds_per_unit = time_unit_ps(args.coupling_mev) * 1e-12
+    report_barrier_times(kcal, periods, arrivals, seconds_per_unit)
+    crossing_s = periods * seconds_per_unit / 2.0
+    arrival_s = arrivals * seconds_per_unit
     np.savez(
         results_path("summary.npz"),
         times_fs=times * fs_per_unit, populations=populations,
         first_arrival_fs=peak_time_units * fs_per_unit, first_arrival_population=peak_value,
-        kcal=kcal, deltas=deltas, periods_seconds=seconds, max_far_side=max_far,
+        kcal=kcal, deltas=deltas, periods_seconds=periods * seconds_per_unit,
+        crossing_seconds=crossing_s, measured_arrival_seconds=arrival_s,
+        max_far_side=max_far,
         n_sites=args.n_sites, b=args.b, coupling_mev=args.coupling_mev,
     )
     save_figure(args, times * fs_per_unit, populations,
-                peak_time_units * fs_per_unit, peak_value, kcal, seconds, max_far)
+                peak_time_units * fs_per_unit, peak_value, kcal,
+                crossing_s, arrival_s, max_far)
     print(f"\nwrote {results_path('summary.npz')}")
     print(f"wrote {figure_path('summary.png')}")
 

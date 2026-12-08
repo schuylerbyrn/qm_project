@@ -2,8 +2,10 @@
 
 Builds the aquaporin-like dipole barrier on an N-site wire, sweeps its
 height delta in units of the coupling t, and reports the slow oscillation
-period of the dynamics -- the primary observable. The ratio of that period
-to its delta = 0 value is the proton-exclusion factor.
+period of the dynamics -- the primary observable. That period is a full
+there-and-back cycle, so the one-way crossing time is half of it, and both
+are printed. The ratio of the period to its delta = 0 value is the
+proton-exclusion factor, which is unaffected by that factor of two.
 
 The sweep is capped where the tunnelling doublet is still resolvable in
 double precision. Requested literature barrier heights inside the swept
@@ -187,10 +189,13 @@ def report_physical_points(args: argparse.Namespace, fit: dict, baseline: float)
         label = "MEASURED" if inside else "EXTRAPOLATED beyond the swept range"
         seconds = period * unit_ps * 1e-12
         print(f"  {kcal:g} kcal/mol -> delta/t = {delta:.4g} ({label})")
-        print(f"      T_slow = {period:.4g} hbar/t = {seconds:.4g} s")
-        print(f"      1 / T_slow = {1.0 / seconds:.4g} per s "
+        print(f"      T_slow (full period)  = {period:.4g} hbar/t = {seconds:.4g} s")
+        print(f"      crossing time T_slow/2 = {period / 2:.4g} hbar/t "
+              f"= {seconds / 2:.4g} s")
+        print(f"      2 / T_slow = {2.0 / seconds:.4g} per s "
               f"(upper bound on a coherent crossing frequency)")
-        print(f"      exclusion factor vs delta = 0: {period / baseline:.4g}")
+        print(f"      exclusion factor vs delta = 0: {period / baseline:.4g} "
+              "(a ratio, so unaffected by the factor of two)")
 
 
 def _period_at(args: argparse.Namespace, delta: float) -> float:
@@ -210,6 +215,8 @@ def report(deltas: np.ndarray, periods: np.ndarray, traces: np.ndarray,
               f"   {trace:13.6g}   {trace / period:11.5f}")
     print(f"\nproton-exclusion factor at delta/t = {deltas[-1]:.4g}: "
           f"{periods[-1] / baseline:.6g}")
+    print("T_slow is the full there-and-back population period; the one-way "
+          "crossing time is T_slow / 2.")
     ratios = traces[np.isfinite(traces)] / periods[np.isfinite(traces)]
     print(f"trace cross-check: the period measured from P_R(t) matches the "
           f"eigenvalue gap to within {np.max(np.abs(ratios - 1.0)):.2%} "
