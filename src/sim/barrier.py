@@ -79,8 +79,9 @@ def dipole_barrier_profile(n_sites: int, b: float) -> np.ndarray:
         integer types are those of :func:`barrier_center`.
     b : float
         Offset of the dipole charge from the wire axis, in units of the
-        site spacing. Must be a real number (Python ``int`` or ``float``,
-        or a real NumPy scalar), finite and strictly positive; it sets how
+        site spacing. Must be an instance of ``numbers.Real`` (Python
+        ``int`` and ``float``, real NumPy scalars, ``fractions.Fraction``,
+        and so on), finite and strictly positive; it sets how
         sharply the barrier is peaked (small ``b`` gives a narrow peak,
         large ``b`` a nearly flat profile). A string, even a numeric one
         such as ``"2.0"``, is rejected.
@@ -122,7 +123,11 @@ def dipole_barrier_profile(n_sites: int, b: float) -> np.ndarray:
       ``N``, i.e. the distance from the centre to the nearest site. The
       deviation from this parabola scales as ``O(b^-2)``: for ``N <= 8``
       the maximum absolute deviation is below ``3e-4`` at ``b = 100`` and
-      below ``3e-6`` at ``b = 1000``.
+      below ``3e-6`` at ``b = 1000``. For ``N = 3`` and ``N = 4`` the
+      profile equals the parabola exactly at every ``b`` (deviation
+      ``0.0``): those chains have only two distinct values of
+      ``|j - c|``, so fixing the endpoints at zero and the maximum at one
+      determines every entry and ``b`` drops out.
     """
     center = barrier_center(n_sites)
     if n_sites < 3:
