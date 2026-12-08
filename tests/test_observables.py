@@ -869,3 +869,69 @@ def test_slow_period_raises_typeerror_on_complex_hamiltonian():
     """Docstring: TypeError if hamiltonian is complex."""
     with pytest.raises(TypeError):
         slow_oscillation_period(uniform_h(3).astype(complex), localized_state(3, 0))
+
+
+# --------------------------------------------------------------------------
+# Revision 4: the three clarified points
+# --------------------------------------------------------------------------
+
+def test_time_average_of_a_one_site_chain():
+    """Docstring: time_averaged_populations accepts a one-site chain and
+    returns [1.0]."""
+    bar = time_averaged_populations(np.zeros((1, 1)), np.array([1.0]))
+    assert bar.shape == (1,)
+    assert_allclose(bar, [1.0], atol=1e-14)
+
+
+@pytest.mark.parametrize("site_energy", [0.0, 3.5, -2.0])
+def test_time_average_one_site_is_independent_of_its_energy(site_energy):
+    """A one-site chain has a single eigenstate whatever its energy."""
+    bar = time_averaged_populations(np.array([[site_energy]]), np.array([1.0]))
+    assert_allclose(bar, [1.0], atol=1e-14)
+
+
+def test_slow_period_always_raises_for_a_one_site_chain():
+    """Docstring: slow_oscillation_period always raises ValueError at N = 1,
+    since no pair of eigenstates exists."""
+    with pytest.raises(ValueError):
+        slow_oscillation_period(np.zeros((1, 1)), np.array([1.0]))
+    with pytest.raises(ValueError):
+        slow_oscillation_period(np.array([[2.5]]), np.array([1.0]), 0.0)
+
+
+def test_uniform_spacing_inclusive_bound_just_inside():
+    """Docstring: the grid is accepted iff dt_mean > 0 and
+    max_k |dt_k - dt_mean| <= 1e-9 * dt_mean, with the mean recomputed from
+    the data as given. A deviation of 0.9e-9 relative is inside."""
+    f = 0.9e-9
+    times = np.array([0.0, 1.0, 2.0 + 2.0 * f])
+    dt = np.diff(times)
+    assert np.max(np.abs(dt - dt.mean())) <= UNIFORM_SPACING_RTOL * dt.mean()
+    trace = np.array([0.0, 1.0, 0.0])
+    assert first_peak_time(times, trace) == pytest.approx(1.0, abs=1e-8)
+
+
+def test_uniform_spacing_inclusive_bound_just_outside():
+    """Docstring: a relative deviation of 1.1e-9, just outside the inclusive
+    1e-9 bound, is rejected."""
+    f = 1.1e-9
+    times = np.array([0.0, 1.0, 2.0 + 2.0 * f])
+    dt = np.diff(times)
+    assert np.max(np.abs(dt - dt.mean())) > UNIFORM_SPACING_RTOL * dt.mean()
+    with pytest.raises(ValueError):
+        first_peak_time(times, np.array([0.0, 1.0, 0.0]))
+
+
+def test_uniform_spacing_requires_positive_mean_step():
+    """Docstring: the grid is accepted only if dt_mean > 0; the pair of
+    conditions implies every dt_k > 0."""
+    times = np.array([0.0, -1.0, -2.0, -3.0, -4.0])
+    with pytest.raises(ValueError):
+        first_peak_time(times, np.array([0.0, 1.0, 0.0, 0.0, 0.0]))
+
+
+def test_mirror_symmetry_holds_at_round_off_level():
+    """Docstring: 'exactly mirror-symmetric' is exact only in exact
+    arithmetic; the measured deviation is about 1e-16."""
+    bar = time_averaged_populations(barrier_h(8, 16.0), localized_state(8, 0))
+    assert np.max(np.abs(bar - bar[::-1])) < 1e-12
