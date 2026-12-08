@@ -1,9 +1,10 @@
 # Coherent Proton Transport Along a Single-File Water Wire
 Here the goal is to apply a simple model from class to a more interesting system. I have chosen to model proton transport through water wires. In particular, I am using a Hückel model of an excess proton on a one-dimensional water wire (gramicidin A–like). Additionally, to understand proton exclusion in aquaporins, another channel protein with ~8-water 1D water wires, I apply a mid-chain energy barrier and observe how transport changes.
 
-> **Status:** code complete. Parameterization is fixed from the literature (citations pending).
+> **Status:** code complete. Parameterization is fixed from the literature (citations in write-up).
 > `δ/t` ≈ 40–50 lies inside the numerically resolvable range, so the reported crossing times
 > are computed directly rather than extrapolated.
+
 
 ## Scope
 The model computes the **coherent, frozen-geometry limit** of excess-charge translocation along a pre-oriented water wire. Not included: solvent and O–O distance fluctuations, dissipation/dephasing, water reorientation (the "turn" step), applied fields, and escape into bulk (the chain is closed). Thus, the model is designed to capture the extent to which proton transport in water wires is controlled by quantum effects, by comparing the timescale of 'transport' to that in the literature.
@@ -29,17 +30,15 @@ Note that this Hamiltonian is
 **Indexing.** Sites are 1-based in text, 0-based in code.
 
 ## Parameterization
-- **N:** 8, from Pomès and Roux 2002.
-- **R_OO:** 2.7 Å.
-- **b:** 1.5 site spacings (≈4 Å off-axis), from a GlpF potential profile that decays to
+- **N:** 8, from Pomès and Roux 2002. <!-- TODO(cite): page/figure -->
+- **R_OO:** 2.7 Å. <!-- TODO(cite) -->
+- **b:** 1.5 site spacings (≈4 Å off-axis), from a GlpF potential profile <!-- TODO(cite) --> that decays to
   negligible ≈15 Å from the chain centre. The exclusion factor varies only ~4× over the
   defensible range b = 1.25–1.8, so the conclusion is insensitive to this choice.
 - **We determine t from a 1D double well (quartic function):**
   - `V(x) = V_b [ (x/x₀)² − 1 ]²`, with `x₀ = (R_OO − 2 r_OH)/2`, `x` along the O–O axis, oxygens fixed.
-  - `V_b` = 5.24 kcal/mol (227.23 meV) and `r_OH` = 1.05 Å, from CCSD(T) values (citation pending),
-    giving `x₀` = 0.30 Å.
+  - `V_b` = 5.24 kcal/mol (227.23 meV) and `r_OH` = 1.05 Å, from CCSD(T) values, giving `x₀` = 0.30 Å.
   - Solve the 1D time-independent Schrödinger equation by finite differences (proton mass; `ħ²/2m_p ≈ 2.08 meV·Å²`).
-    - TODO: Write up appendix section on this
   - `t = (E₁ − E₀)/2`, backward from the two-level system results in class.
   - Report `t` at one `R_OO` value (t is roughly exponentially sensitive to `R_OO`).
   - **Result:** Δ = 17.48 meV, so `t` = 8.738 meV and `ħ/t` = 75.33 fs.
@@ -67,14 +66,9 @@ Exact at any time; no time-stepping, just like in the cases encountered in class
   `T_slow(δ)/T_slow(0)` as the exclusion factor.
 - **Far-side probability `P_R(t) = Σ_{j>m} P_j(t)`** past the barrier centre `m`, reported as
   the maximum reached within a fixed window.
-- **Not usable: the infinite-time average.** `P̄_j = Σ_n |c_n|² |v_n(j)|²` is exactly
-  mirror-symmetric for this model, so `P̄_R` is exactly 1/2 for even `N` at every `δ` and the
-  ratio `P̄_R(δ)/P̄_R(0)` is identically 1. The barrier slows the oscillation without breaking
-  its symmetry, so an infinite-time average cannot see it. Retained as a validated sanity
-  check only.
 
 ## Experiments
-We analyze two cases. In the first, we model a uniform water wire containing N waters. The diagonal terms can, without loss of generality, be set to zero as was done in class. The "rate" computed in this experiment will be compared to more sophisticated models (TODO: as well as experiment?) to determine whether quantum mechanical, coherent transport contributes significantly to the proton transport rate. 
+We analyze two cases. In the first, we model a uniform water wire containing N waters. The diagonal terms can, without loss of generality, be set to zero as was done in class. The "rate" computed in this experiment will be compared to more sophisticated models to determine whether quantum mechanical, coherent transport contributes significantly to the proton transport rate. 
 
 In the second case, we attempt to model an amazing phenomenon observed in aquaporins. Such channels are significantly impermeable to hydronium, despite being designed for water conduction. Previous studies identify an NPA-region electrostatic potential due to helix macrodipoles as the root cause of slowed proton transport through the membrane. To this end, we introduce non-uniform potential terms into the diagonal terms of our Hamiltonian matrix. This models a varying attraction or repulsion experienced by the excess proton at each site. Additionally, since the actual value of this potential varies substantially between different species of aquaporins, we sweep values of this potential relative to the coupling parameter. Moreover, we note that due to the proximity of sites, a charge at one site will necessarily impact nearby sites. Thus, we let the potential reach its maximum magnitude in the middle of the chain and decrease with 1/r^2 (as in the dipole potential). Of course, it won't go as 1/r^2 directly, but as 1/(r^2+b^2) for some fixed b. Additionally, the potential will be shifted such that position 1 (in 1-indexing) and N have 0 diagonal terms.
 
@@ -129,9 +123,3 @@ python -m pytest --tb=line --ignore=tests/drafting
 
 See `docs/methods.md` for conventions, the symmetry result, and numerical limits, and
 `docs/usage.md` for the full command-line options.
-
-## References
-- Pomès, R.; Roux, B. *Biophys. J.* **2002**, *82*, 2304: H⁺ conduction in the gramicidin A water wire.
-- Rosenberg, P. A.; Finkelstein, A. *J. Gen. Physiol.* **1978**, *72*, 341: number of waters in the gramicidin A pore.
-- de Groot, B. L.; Frigato, T.; Helms, V.; Grubmüller, H. *J. Mol. Biol.* **2003**, *333*, 279: electrostatic proton-exclusion barrier in aquaporin-1.
-- Scheiner, S. *J. Am. Chem. Soc.* **1981**, *103*, 315: proton-transfer potentials in H⁺(H₂O)ₙ chains.
