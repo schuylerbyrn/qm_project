@@ -21,7 +21,10 @@ def barrier_center(n_sites: int) -> float:
     Parameters
     ----------
     n_sites : int
-        Number of sites ``N`` in the wire; must satisfy ``N >= 1``.
+        Number of sites ``N`` in the wire; must satisfy ``N >= 1``. Python
+        ``int``, NumPy integer scalars such as ``numpy.int64``, and ``bool``
+        (counting as 0 or 1) are all accepted; any other type, including a
+        whole-valued ``float`` such as ``3.0``, is rejected.
 
     Returns
     -------
@@ -36,7 +39,8 @@ def barrier_center(n_sites: int) -> float:
     ValueError
         If ``n_sites < 1``.
     TypeError
-        If ``n_sites`` is not an integer.
+        If ``n_sites`` is not an integer type (anything that is not an
+        instance of ``numbers.Integral``).
 
     Notes
     -----
@@ -46,7 +50,7 @@ def barrier_center(n_sites: int) -> float:
     sites 4-7, i.e. 1-indexed sites 5-8); for odd ``N`` they are the upper
     ``(N - 1) / 2`` sites and the central site belongs to neither side.
     """
-    if not isinstance(n_sites, (int, np.integer)):
+    if not isinstance(n_sites, numbers.Integral):
         raise TypeError(f"n_sites must be an integer, got {type(n_sites).__name__}")
     if n_sites < 1:
         raise ValueError(f"n_sites must be at least 1, got {n_sites}")
@@ -71,12 +75,15 @@ def dipole_barrier_profile(n_sites: int, b: float) -> np.ndarray:
     ----------
     n_sites : int
         Number of sites ``N`` in the wire; must satisfy ``N >= 3``, since a
-        shorter chain has no site between its two ends.
+        shorter chain has no site between its two ends. The accepted
+        integer types are those of :func:`barrier_center`.
     b : float
         Offset of the dipole charge from the wire axis, in units of the
-        site spacing. Must be finite and strictly positive; it sets how
+        site spacing. Must be a real number (Python ``int`` or ``float``,
+        or a real NumPy scalar), finite and strictly positive; it sets how
         sharply the barrier is peaked (small ``b`` gives a narrow peak,
-        large ``b`` a nearly flat profile).
+        large ``b`` a nearly flat profile). A string, even a numeric one
+        such as ``"2.0"``, is rejected.
 
     Returns
     -------
@@ -90,7 +97,9 @@ def dipole_barrier_profile(n_sites: int, b: float) -> np.ndarray:
         If ``n_sites < 3``, or if ``b`` is not finite or is not strictly
         positive.
     TypeError
-        If ``n_sites`` is not an integer, or ``b`` is not a real number.
+        If ``n_sites`` is not an integer type (see :func:`barrier_center`),
+        or if ``b`` is not an instance of ``numbers.Real`` (this covers
+        strings, ``None``, and complex values).
 
     Notes
     -----
@@ -104,9 +113,16 @@ def dipole_barrier_profile(n_sites: int, b: float) -> np.ndarray:
       by symmetry, strictly decreasing across sites ``ceil(c)`` to
       ``N - 1``; for even ``N`` the two central sites are equal.
     - The shape depends on ``b`` but the endpoint and maximum values do
-      not; ``b -> infinity`` flattens the interior values toward a
-      ``b``-independent limiting shape, while the normalization keeps the
-      peak at ``1``.
+      not. As ``b -> infinity`` the profile tends to the ``b``-independent
+      parabola
+
+      ``f(j) -> (c^2 - (j - c)^2) / (c^2 - r_min^2)``,
+
+      with ``r_min = 0`` for odd ``N`` and ``r_min = 1 / 2`` for even
+      ``N``, i.e. the distance from the centre to the nearest site. The
+      deviation from this parabola scales as ``O(b^-2)``: for ``N <= 8``
+      the maximum absolute deviation is below ``3e-4`` at ``b = 100`` and
+      below ``3e-6`` at ``b = 1000``.
     """
     center = barrier_center(n_sites)
     if n_sites < 3:
