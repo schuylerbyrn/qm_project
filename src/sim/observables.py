@@ -372,12 +372,28 @@ def slow_oscillation_period(
 
       So ``|r - 0.5| <= 0.04`` for ``delta / t >= 1``, equivalently the
       arrival is within 8 percent *of* ``T_slow / 2`` (4 percent of
-      ``T_slow``). It tightens towards ``0.5`` as the barrier grows and
-      the dynamics becomes a clean two-level beat, but not monotonically
-      point by point: ``delta / t = 10`` is further off than 5. A test
-      covering the whole range should therefore allow
+      ``T_slow``). A test covering the whole range should allow
       ``|r - 0.5| <= 0.05``; ``|r - 0.5| <= 0.005`` holds only for
       ``delta / t`` of roughly 40 and above.
+
+      That deviation is **scatter, not a convergence error**. The plateau
+      carries hundreds to thousands of near-equal local maxima -- in the
+      band ``r`` in ``[0.40, 0.60]`` their heights span ``0.544`` to
+      ``0.989`` at ``delta / t = 5`` and ``0.892`` to ``1.000`` at
+      ``44.7`` -- and ``argmax`` returns whichever happens to be tallest.
+      The answer is reproducible, stable to about ``1e-4`` across an 80x
+      range of sampling density, but it is not a smooth function of
+      ``delta``: scanning ``delta / t`` from 8 to 12 in steps of 0.5
+      gives ``r`` = 0.468, 0.523, 0.507, 0.491, 0.475, 0.521, 0.501,
+      0.483, 0.519, so the ``0.475`` at ``delta / t = 10`` is typical
+      scatter rather than an outlier.
+
+      The tightening at large ``delta`` is real and band-wide, not two
+      lucky points: over 11 values spanning ``delta / t`` 40 to 50,
+      ``max |r - 0.5| = 0.0037`` and the mean is ``0.0022``; over 95 to
+      105 they are ``0.0007`` and ``0.0003``. The slow beat comes to
+      dominate the plateau and the ripples shrink relative to it, until
+      by ``delta / t`` of about 100 essentially one feature is left.
 
     - Locating that arrival needs the **maximum** of the far-side trace,
       not :func:`first_peak_time`: ``P_R(t)`` sits on a broad plateau

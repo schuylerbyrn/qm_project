@@ -149,8 +149,38 @@ ratio of two periods.
 The arrival in that table is defined as the time of the maximum of
 `P_R(t)` over one slow period, not as its first local peak. `P_R` sits on
 a broad plateau carrying fast small ripples, so the first peak clearing
-any height threshold arrives near the plateau *edge*, at roughly
-`T_slow/4`, rather than at its centre.
+any height threshold arrives near the plateau *leading edge* rather than
+at its centre — approaching `T_slow/4` for a tall barrier but falling
+well short of that at small `δ`.
+
+### What the residual deviation is
+
+The few-percent gap between `T_slow/2` and the measured arrival is
+**scatter, not a numerical convergence error**, and it should not be
+described as an accuracy figure. The plateau carries hundreds to
+thousands of near-equal local maxima — in the band `r = t/T_slow` within
+`[0.40, 0.60]` their heights span 0.544 to 0.989 at `δ/t = 5` and 0.892
+to 1.000 at `δ/t = 44.7` — and taking the maximum returns whichever one
+happens to be tallest. The result is reproducible, stable to about 1e-4
+across an eighty-fold range of sampling density, but it is not smooth in
+`δ`: scanning `δ/t` from 8 to 12 in steps of 0.5 gives `r` = 0.468,
+0.523, 0.507, 0.491, 0.475, 0.521, 0.501, 0.483, 0.519. The 0.475 at
+`δ/t = 10` in the table above is therefore typical scatter, not an
+outlier.
+
+The tightening at large `δ` is real and holds band-wide rather than at
+isolated points: over eleven values spanning `δ/t` 40 to 50 the largest
+`|r − 0.5|` is 0.0037 with a mean of 0.0022, and over 95 to 105 they are
+0.0007 and 0.0003. The mechanism is that the slow beat comes to dominate
+the plateau and the ripples shrink relative to it, until by `δ/t` of
+about 100 essentially one feature remains.
+
+**A caution for the write-up.** In the summary figure the two left-axis
+curves — `T_slow/2` and the measured arrival — appear to lie exactly on
+top of each other. Part of that is the axis: it is logarithmic over nine
+decades, where a few percent of wobble is invisible. The agreement is
+genuine and bounded as stated above, but it is not the pointwise
+identity the plot suggests.
 
 The time-averaged populations remain in the library as a validated
 function and as a sanity check against long numerical time averages. They
