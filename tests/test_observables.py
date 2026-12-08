@@ -785,6 +785,91 @@ def test_slow_period_documented_values_for_n_eight():
     )
 
 
+# --------------------------------------------------------------------------
+# Iteration 12: the returned value is a FULL period, not a crossing time
+# --------------------------------------------------------------------------
+
+def far_side_trace(h, n, n_points, t_max):
+    """times and P_R(t) for the proton started at site 0."""
+    times = np.linspace(0.0, t_max, n_points)
+    pops = site_populations(propagate(h, localized_state(n, 0), times))
+    return times, far_side_probability(pops)
+
+
+def test_two_site_period_is_full_and_transfer_happens_at_half_of_it():
+    """Docstring: T_slow is a full period -- the N = 2 uniform chain gives
+    exactly pi, and the complete transfer to site 1 happens at pi / 2, i.e.
+    at T_slow / 2, not at T_slow."""
+    h = uniform_h(2)
+    psi0 = localized_state(2, 0)
+    period = slow_oscillation_period(h, psi0)
+    assert_allclose(period, np.pi, atol=1e-12)
+
+    pops = site_populations(propagate(h, psi0, np.array([0.0, period / 2, period])))
+    # t = 0: all on site 0.
+    assert_allclose(pops[0], [1.0, 0.0], atol=1e-14)
+    # t = T_slow / 2: complete one-way transfer to site 1.
+    assert_allclose(pops[1], [0.0, 1.0], atol=1e-14)
+    # t = T_slow: back where it started, which is why it is a full period.
+    assert_allclose(pops[2], [1.0, 0.0], atol=1e-14)
+
+
+def test_two_site_population_returns_only_after_the_full_period():
+    """Docstring: reading T_slow as a crossing time is wrong by a factor of
+    two; at T_slow the far-side population is back to zero, not one."""
+    h = uniform_h(2)
+    psi0 = localized_state(2, 0)
+    period = slow_oscillation_period(h, psi0)
+    far = far_side_probability(
+        site_populations(propagate(h, psi0, np.array([period / 2, period])))
+    )
+    assert_allclose(far[0], 1.0, atol=1e-14)
+    assert_allclose(far[1], 0.0, atol=1e-14)
+
+
+@pytest.mark.parametrize("delta, rel_tol", [(5.0, 0.03), (44.7, 0.01)])
+def test_far_side_probability_peaks_at_half_the_slow_period(delta, rel_tol):
+    """Docstring: a one-way transfer from one end of the chain to the other
+    takes T_slow / 2. On the N = 8, b = 1.5 barrier chain the maximum of
+    P_R(t) falls at about half the reported period.
+
+    The maximum is located with argmax, not first_peak_time: P_R sits on a
+    broad rippled plateau, so the first qualifying local maximum lands on the
+    plateau's leading edge rather than at its centre.
+    """
+    n = 8
+    h = barrier_h(n, delta)
+    period = slow_oscillation_period(h, localized_state(n, 0))
+    times, far = far_side_trace(h, n, 20001, period)
+    t_max = times[int(np.argmax(far))]
+    assert abs(t_max / period - 0.5) < rel_tol
+    assert far.max() > 0.5
+
+
+def test_tall_barrier_transfer_is_essentially_complete_and_reversible():
+    """Docstring: T_slow is the full there-and-back period. At delta = 44.7
+    the beat is a clean two-level oscillation: P_R reaches almost one at
+    T_slow / 2 and has returned to almost zero at T_slow."""
+    n = 8
+    h = barrier_h(n, 44.7)
+    period = slow_oscillation_period(h, localized_state(n, 0))
+    times, far = far_side_trace(h, n, 20001, period)
+    assert far.max() > 0.99
+    assert far[-1] < 0.1
+    assert far[0] < 1e-6
+
+
+def test_half_period_beats_the_naive_crossing_time_reading():
+    """Docstring: 'do not read the returned value as a crossing time'. The
+    arrival is far closer to T_slow / 2 than to T_slow."""
+    n = 8
+    h = barrier_h(n, 5.0)
+    period = slow_oscillation_period(h, localized_state(n, 0))
+    times, far = far_side_trace(h, n, 20001, period)
+    t_max = times[int(np.argmax(far))]
+    assert abs(t_max - period / 2) < abs(t_max - period)
+
+
 def test_slow_period_invariant_under_global_phase():
     """Docstring: the result is independent of a global phase on
     initial_state."""
