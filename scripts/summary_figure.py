@@ -1,0 +1,184 @@
+"""Consolidated summary figure for the write-up, in physical units.
+
+Three stacked panels: the uniform-wire dynamics in femtoseconds, then the
+slow oscillation period and the largest far-side probability against the
+barrier height in kcal/mol. Every axis carries a physical unit; nothing
+is left in reduced units.
+
+Usage:
+    python scripts/summary_figure.py
+    python scripts/summary_figure.py --coupling-mev 8.73807 --n-sites 8
+"""
+
+import argparse
+import sys
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from _output import figure_path, results_path
+from sim.barrier import dipole_barrier_profile
+from sim.hamiltonian import chain_hamiltonian
+from sim.observables import far_side_probability, first_peak_time, slow_oscillation_period
+from sim.propagate import localized_state, propagate, site_populations
+from sim.units import reduced_barrier_height, time_unit_ps
+
+SHOWN_SITES = (1, 2, 4, 8)
+LITERATURE_BARRIER_KCAL = (8.0, 9.0)
+
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse the command-line options."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--n-sites", type=int, default=8, help="number of waters N")
+    parser.add_argument("--b", type=float, default=1.5, help="dipole offset in site spacings")
+    parser.add_argument("--coupling-mev", type=float, default=8.73807, help="t in meV")
+    parser.add_argument("--t-max-fs", type=float, default=1500.0, help="top-panel window (fs)")
+    parser.add_argument("--n-times", type=int, default=20001, help="time samples")
+    parser.add_argument("--kcal-min", type=float, default=0.1, help="lowest barrier (kcal/mol)")
+    parser.add_argument("--kcal-max", type=float, default=20.0, help="highest barrier (kcal/mol)")
+    parser.add_argument("--n-delta", type=int, default=40, help="sweep points")
+    return parser.parse_args()
+
+
+def uniform_dynamics(args: argparse.Namespace, fs_per_unit: float) -> tuple:
+    """Return (times in fs, site populations) for the uniform wire."""
+    times = np.linspace(0.0, args.t_max_fs / fs_per_unit, args.n_times)
+    populations = site_populations(
+        propagate(
+            chain_hamiltonian(np.zeros(args.n_sites)),
+            localized_state(args.n_sites, 0),
+            times,
+        )
+    )
+    return times, populations
+
+
+def barrier_observables(
+    args: argparse.Namespace, delta: float, window: float
+) -> tuple[float, float]:
+    """Return (slow period in reduced units, max far-side probability) at one height.
+
+    The far-side maximum is taken over a fixed observation window, the same
+    one as the top panel, so the panel shows how much of the proton reaches
+    the far side on that timescale rather than over infinite time.
+    """
+    hamiltonian = chain_hamiltonian(delta * dipole_barrier_profile(args.n_sites, args.b))
+    initial = localized_state(args.n_sites, 0)
+    period = _period_or_exit(hamiltonian, initial, delta)
+    times = np.linspace(0.0, window, args.n_times)
+    populations = site_populations(propagate(hamiltonian, initial, times))
+    return period, float(far_side_probability(populations).max())
+
+
+def _period_or_exit(hamiltonian: np.ndarray, initial: np.ndarray, delta: float) -> float:
+    """Return the slow period, exiting with an explanation past the resolvable range."""
+    try:
+        return slow_oscillation_period(hamiltonian, initial)
+    except ValueError as error:
+        sys.exit(
+            f"ERROR at delta/t = {delta:g}: {error}\n"
+            "The tunnelling doublet has underflowed double precision. Lower "
+            "--kcal-max so the whole sweep stays inside the resolvable range."
+        )
+
+
+def report(peak_time_units: float, peak_value: float, fs_per_unit: float) -> None:
+    """Print the uniform-wire first-arrival time in both unit systems."""
+    print(f"uniform wire first arrival at site N:")
+    print(f"  {peak_time_units:.6g} hbar/t = {peak_time_units * fs_per_unit:.6g} fs")
+    print(f"  peak population reached there: {peak_value:.6g}")
+
+
+def plot_dynamics(axes, times_fs: np.ndarray, populations: np.ndarray,
+                  peak_fs: float, peak_value: float, n_sites: int) -> None:
+    """Draw the uniform-wire populations for the selected sites."""
+    for site in SHOWN_SITES:
+        axes.plot(times_fs, populations[:, site - 1], lw=1.8, label=f"site {site}")
+    axes.plot(peak_fs, peak_value, "ko", ms=6)
+    axes.annotate(f"first arrival at site {n_sites}\n{peak_fs:.0f} fs, $P$ = {peak_value:.2f}",
+                  xy=(peak_fs, peak_value), xytext=(peak_fs + 60, peak_value - 0.08),
+                  fontsize=11)
+    axes.set_xlabel("time (fs)", fontsize=12)
+    axes.set_ylabel("site population $P_i$", fontsize=12)
+    axes.set_xlim(times_fs[0], times_fs[-1])
+    axes.set_ylim(0.0, 1.05)
+    axes.set_title(f"uniform wire, N = {n_sites}: proton started on site 1", fontsize=13)
+    axes.legend(ncol=4, fontsize=11, loc="upper right")
+
+
+def plot_periods(axes, kcal: np.ndarray, seconds: np.ndarray) -> None:
+    """Draw the slow oscillation period against barrier height."""
+    axes.loglog(kcal, seconds, "o-", ms=4, color="C0")
+    axes.set_ylabel("slow oscillation period (s)", fontsize=12)
+
+
+def plot_far_side(axes, kcal: np.ndarray, max_far: np.ndarray, window_fs: float) -> None:
+    """Draw the largest far-side probability against barrier height."""
+    axes.loglog(kcal, max_far, "^-", ms=4, color="C2")
+    axes.set_xlabel("barrier height, centre minus end (kcal/mol)", fontsize=12)
+    axes.set_ylabel(f"max $P_R$ within {window_fs:.0f} fs", fontsize=12)
+
+
+def mark_literature_window(axes, legend_loc: str) -> None:
+    """Shade the literature barrier range on a sweep panel."""
+    axes.axvspan(*LITERATURE_BARRIER_KCAL, color="0.8", alpha=0.6, zorder=0,
+                 label="literature barrier, 8-9 kcal/mol")
+    axes.legend(fontsize=11, loc=legend_loc)
+
+
+def add_reduced_axis(axes, coupling_mev: float) -> None:
+    """Add a top axis showing the same barrier heights as delta/t."""
+    scale = reduced_barrier_height(1.0, coupling_mev)
+    top = axes.secondary_xaxis("top", functions=(lambda k: k * scale, lambda d: d / scale))
+    top.set_xlabel(r"barrier height $\delta / t$ (reduced units)", fontsize=12)
+
+
+def save_figure(args, times_fs, populations, peak_fs, peak_value, kcal, seconds, max_far) -> None:
+    """Assemble and write the three-panel summary figure."""
+    figure, axes = plt.subplots(3, 1, figsize=(13, 10))
+    plot_dynamics(axes[0], times_fs, populations, peak_fs, peak_value, args.n_sites)
+    plot_periods(axes[1], kcal, seconds)
+    plot_far_side(axes[2], kcal, max_far, args.t_max_fs)
+    for panel, legend_loc in ((axes[1], "upper left"), (axes[2], "lower left")):
+        panel.set_xlim(kcal[0], kcal[-1])
+        mark_literature_window(panel, legend_loc)
+    add_reduced_axis(axes[1], args.coupling_mev)
+    figure.tight_layout()
+    figure.savefig(figure_path("summary.png"), dpi=150)
+
+
+def main() -> None:
+    """Compute the summary quantities, print the arrival time and write the figure."""
+    args = parse_args()
+    fs_per_unit = time_unit_ps(args.coupling_mev) * 1e3
+    times, populations = uniform_dynamics(args, fs_per_unit)
+    peak_time_units = first_peak_time(times, populations[:, -1])
+    peak_value = float(np.interp(peak_time_units, times, populations[:, -1]))
+    report(peak_time_units, peak_value, fs_per_unit)
+    kcal = np.logspace(np.log10(args.kcal_min), np.log10(args.kcal_max), args.n_delta)
+    deltas = np.array([reduced_barrier_height(k, args.coupling_mev) for k in kcal])
+    window = args.t_max_fs / fs_per_unit
+    periods, max_far = np.array(
+        [barrier_observables(args, delta, window) for delta in deltas]
+    ).T
+    seconds = periods * time_unit_ps(args.coupling_mev) * 1e-12
+    np.savez(
+        results_path("summary.npz"),
+        times_fs=times * fs_per_unit, populations=populations,
+        first_arrival_fs=peak_time_units * fs_per_unit, first_arrival_population=peak_value,
+        kcal=kcal, deltas=deltas, periods_seconds=seconds, max_far_side=max_far,
+        n_sites=args.n_sites, b=args.b, coupling_mev=args.coupling_mev,
+    )
+    save_figure(args, times * fs_per_unit, populations,
+                peak_time_units * fs_per_unit, peak_value, kcal, seconds, max_far)
+    print(f"\nwrote {results_path('summary.npz')}")
+    print(f"wrote {figure_path('summary.png')}")
+
+
+if __name__ == "__main__":
+    main()
