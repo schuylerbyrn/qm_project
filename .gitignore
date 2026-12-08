@@ -17,3 +17,6 @@ tests/drafting/
 # Personal Claude Code files
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Editor
+.vscode/
