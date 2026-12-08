@@ -165,7 +165,9 @@ def time_averaged_populations(
     numpy.ndarray
         Time-averaged populations, shape ``(N,)``, dtype ``float64``,
         dimensionless and non-negative, indexed by 0-indexed site. They
-        sum to one to about ``1e-12``.
+        sum to one to about ``1e-12``. For ``N = 1`` the result is
+        ``[1.0]``: the degeneracy check is vacuous with a single
+        eigenvalue, so a one-site chain is accepted.
 
     Raises
     ------
@@ -207,14 +209,19 @@ def time_averaged_populations(
     - **The infinite-time average is blind to the barrier.** The barrier
       profile is mirror-symmetric, so ``H`` commutes with the reflection
       ``j -> N - 1 - j``; with the proton started at an end site this
-      forces ``P_bar_j == P_bar_{N-1-j}`` exactly, for every ``delta``.
-      Hence ``far_side_probability`` of the result is exactly ``1 / 2``
-      for even ``N`` at every barrier height, and the ratio
+      forces ``P_bar_j == P_bar_{N-1-j}``, for every ``delta``. Hence
+      ``far_side_probability`` of the result is ``1 / 2`` for even ``N``
+      at every barrier height, and the ratio
       ``P_bar_R(delta) / P_bar_R(0)`` is identically one. For odd ``N``
       the far side is ``(1 - P_bar_centre) / 2``, which *increases*
       toward ``1 / 2`` with ``delta`` as the barrier empties the central
       site. The barrier shows up in the time-resolved dynamics, through
       :func:`slow_oscillation_period`, not in this average.
+
+      These two statements ("``1 / 2``" and "mirror-symmetric") are exact
+      in exact arithmetic but only round-off-exact in floating point:
+      measured deviations are of order ``1e-16``, so compare with an
+      absolute tolerance of about ``1e-12`` rather than bitwise.
     """
     matrix = _validated_hamiltonian(hamiltonian)
     state = _validated_initial_state(initial_state, matrix.shape[0])
@@ -243,7 +250,9 @@ def slow_oscillation_period(
         Real symmetric matrix, shape ``(N, N)``, units of ``t``, as for
         :func:`time_averaged_populations`.
     initial_state : numpy.ndarray
-        State at ``t = 0``, shape ``(N,)``, normalized to ``1e-10``.
+        State at ``t = 0``, shape ``(N,)``, normalized to ``1e-10``. A
+        one-site chain (``N = 1``) always fails, since no pair of
+        eigenstates exists; see Raises.
     weight_tol : float, optional
         Threshold on the eigenstate weights ``|c_n|^2``, where
         ``c = V^T psi_0``. Eigenstate ``n`` counts as populated when
@@ -266,7 +275,9 @@ def slow_oscillation_period(
         :func:`time_averaged_populations`, including the ``1e-12``
         degeneracy check; if ``weight_tol`` is outside ``[0, 1)`` or is
         not finite; or if fewer than two eigenstates exceed
-        ``weight_tol``, in which case no beat exists.
+        ``weight_tol``, in which case no beat exists. The latter always
+        happens for ``N = 1``, and also whenever the initial state is a
+        single eigenstate.
     TypeError
         If ``hamiltonian`` is complex, or ``weight_tol`` is not an
         instance of ``numbers.Real``.
