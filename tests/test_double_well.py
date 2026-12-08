@@ -19,10 +19,11 @@ REF_L = 2.0
 REF_M = 4000
 
 
-def splitting(barrier_height, n_points=REF_M, half_width=REF_L, x0=REF_X0):
+def splitting(barrier_height, n_points=REF_M, half_width=REF_L, x0=REF_X0,
+              n_states=2):
     """E_1 - E_0 in meV for the given grid."""
     _, energies, _ = double_well_spectrum(
-        barrier_height, x0, half_width, n_points, n_states=2
+        barrier_height, x0, half_width, n_points, n_states=n_states
     )
     return energies[1] - energies[0]
 
@@ -398,23 +399,46 @@ def test_splitting_is_monotonically_decreasing_in_the_barrier():
     assert values[-1] == pytest.approx(3.2e-7, rel=0.2)
 
 
-def test_collapsed_regime_raises_rather_than_returning_zero():
-    """Docstring: once Delta is lost to round-off the solver returns two
-    identical eigenvalues and coupling_from_splitting raises ValueError
-    rather than returning zero, so the failure is loud."""
-    _, energies, _ = double_well_spectrum(10000.0, REF_X0, REF_L, REF_M, n_states=2)
+@pytest.mark.parametrize("n_states", [2, 3, 4, 6])
+def test_collapsed_regime_raises_rather_than_returning_zero(n_states):
+    """Docstring: by V_b = 10000 meV the splitting is exactly 0.0 for every
+    n_states, and coupling_from_splitting then raises ValueError rather than
+    returning zero, so the failure is loud."""
+    _, energies, _ = double_well_spectrum(
+        10000.0, REF_X0, REF_L, REF_M, n_states=n_states
+    )
     assert energies[1] - energies[0] == 0.0
     with pytest.raises(ValueError):
         coupling_from_splitting(energies)
 
 
-def test_splitting_at_8000_is_still_strictly_positive():
-    """The docstring says Delta is 'exactly 0.0 from about V_b = 8000 meV
-    upward'. On this grid V_b = 8000 is NOT yet collapsed: the splitting is
-    still strictly positive, of order 3e-9 meV. Collapse occurs later."""
-    delta = splitting(8000.0)
-    assert delta > 0.0
-    assert delta == pytest.approx(3.18e-9, rel=0.2)
+def test_noise_regime_splitting_depends_on_how_many_states_are_requested():
+    """Docstring: beyond roughly V_b = 3000 the returned splitting is pure
+    numerical noise that must not be pinned by a test. At V_b = 8000 it still
+    depends on n_states, because the eigensolver's bisection takes a different
+    path. Asserting that it VARIES is the portable fact; asserting any one
+    magnitude is not."""
+    values = [splitting(8000.0, n_states=k) for k in [2, 3, 4, 6]]
+    assert len(set(values)) > 1
+    assert all(v >= 0.0 for v in values)
+    # Whatever the noise is, it is orders of magnitude below the last
+    # resolved splitting (5.4e-5 meV at V_b = 3000).
+    assert max(values) < 1e-3 * splitting(3000.0)
+
+
+@pytest.mark.parametrize("n_states", [2, 3, 4, 6])
+def test_resolved_regime_is_insensitive_to_n_states(n_states):
+    """Docstring: V_b = 5000 is the last quoted value with one or two
+    meaningful digits (3.2e-7 meV); unlike the noise regime it does not swing
+    with n_states."""
+    assert splitting(5000.0, n_states=n_states) == pytest.approx(3.2e-7, rel=0.1)
+
+
+def test_resolved_regime_spread_across_n_states_is_small():
+    """Cross-check of the previous test: at V_b = 5000 the spread across
+    n_states is a few percent, not a factor."""
+    values = [splitting(5000.0, n_states=k) for k in [2, 3, 4, 6]]
+    assert (max(values) - min(values)) / min(values) < 0.05
 
 
 # --------------------------------------------------------------------------

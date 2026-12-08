@@ -189,9 +189,42 @@ def test_kcal_raises_typeerror_on_complex():
 
 
 def test_kcal_raises_typeerror_on_unconvertible():
-    """Docstring: TypeError if energy cannot be converted to float64."""
+    """Docstring: TypeError if energy holds an object NumPy refuses to
+    convert to float at all."""
     with pytest.raises(TypeError):
         kcal_per_mol_to_mev(np.array([object()], dtype=object))
+
+
+def test_kcal_accepts_numeric_strings():
+    """Docstring: NumPy parses strings, so a numeric string such as "1.5" is
+    accepted as its value."""
+    out = kcal_per_mol_to_mev(np.array(["1.5", "-2.0"]))
+    assert out.dtype == np.float64
+    assert_allclose(out, np.array([1.5, -2.0]) * MEV_PER_KCAL_PER_MOL, rtol=1e-14)
+
+
+@pytest.mark.parametrize("bad", [np.array(["a"]), np.array(["1.5", "b"])])
+def test_kcal_raises_valueerror_on_unparseable_strings(bad):
+    """Docstring: ValueError if energy holds entries NumPy cannot parse as
+    numbers, such as the string "a". This matches chain_hamiltonian."""
+    with pytest.raises(ValueError):
+        kcal_per_mol_to_mev(bad)
+
+
+def test_kcal_string_handling_matches_chain_hamiltonian():
+    """Docstring: the string rule is stated to match
+    sim.hamiltonian.chain_hamiltonian, so both accept "1.5" and both reject
+    "a" with ValueError."""
+    from sim.hamiltonian import chain_hamiltonian
+
+    assert np.diag(chain_hamiltonian(np.array(["1.5"])))[0] == 1.5
+    assert float(kcal_per_mol_to_mev(np.array(["1.5"]))[0]) == pytest.approx(
+        1.5 * MEV_PER_KCAL_PER_MOL, rel=1e-15
+    )
+    with pytest.raises(ValueError):
+        chain_hamiltonian(np.array(["a"]))
+    with pytest.raises(ValueError):
+        kcal_per_mol_to_mev(np.array(["a"]))
 
 
 # --------------------------------------------------------------------------
