@@ -332,9 +332,14 @@ def slow_oscillation_period(
     -----
     Invariants:
 
+    - This is a **full** period: the population returns to where it
+      started after ``T_slow``, so a one-way transfer from one end of the
+      chain to the other takes ``T_slow / 2``. Do not read the returned
+      value as a crossing time.
     - Uniform chain with ``N = 2`` and the proton on site 0: both weights
       are ``1 / 2``, the gap is exactly ``2``, so the period is exactly
-      ``pi`` -- the Rabi period of ``sin^2 t``.
+      ``pi`` -- the Rabi period of ``sin^2 t``, whose complete transfer
+      to site 1 happens at ``pi / 2``.
     - The result is independent of a global phase on ``initial_state`` and
       of adding a constant to every site energy, since both leave the
       weights and the gaps unchanged.

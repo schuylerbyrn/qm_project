@@ -111,6 +111,47 @@ significant peak of its power spectrum. The two agree to about 0.01
 percent across the whole sweep. The eigenvalue number stays the reported
 one; the trace measurement is a cross-check.
 
+### The period is a full cycle; the crossing time is half of it
+
+`slow_oscillation_period` returns `2π/Δ`, the **full** there-and-back
+population period. The one-way crossing time — proton at one end to
+proton at the other — is `T_slow / 2`. The `N = 2` anchor makes this
+plain: `T_slow = π` while complete Rabi transfer happens at `π/2`. At
+`N = 8`, `δ/t = 44.7` the far-side probability peaks at `0.4964 T_slow`,
+reaching 0.9999.
+
+`T_slow/2` is also, to within about 5 percent, the time at which the
+proton actually arrives, once the barrier is high enough for the
+tunnelling doublet to dominate. Measured for `N = 8`, `b = 1.5`, taking
+the arrival as the time at which `P_R` is largest over one slow period:
+
+| δ/t | `T_slow/2` | measured arrival | ratio | max `P_R` |
+| --- | --- | --- | --- | --- |
+| 0 | 9.046 | 5.354 | 0.592 | 0.9856 |
+| 1 | 28.30 | 30.49 | 1.077 | 0.8753 |
+| 2 | 89.25 | 92.47 | 1.036 | 0.8855 |
+| 5 | 1176 | 1225 | 1.041 | 0.9888 |
+| 10 | 1.951e4 | 1.853e4 | 0.950 | 0.9950 |
+| 20 | 6.431e5 | 6.583e5 | 1.024 | 0.9987 |
+| 44.7 | 6.238e7 | 6.193e7 | 0.993 | 0.9999 |
+
+The agreement holds for `δ/t ≥ 1`. It fails at `δ = 0`, where the uniform
+chain has no dominant doublet and many Bohr frequencies contribute, so
+`T_slow/2` overestimates the true arrival at 5.04 by about 1.8x. Note
+also that the proton arrives essentially completely at every barrier
+height — max `P_R` never drops below 0.875. The barrier delays the
+crossing; given enough time it does not prevent it, in this closed,
+dissipationless model.
+
+The **exclusion factor is unaffected** by the factor of two, being a
+ratio of two periods.
+
+The arrival in that table is defined as the time of the maximum of
+`P_R(t)` over one slow period, not as its first local peak. `P_R` sits on
+a broad plateau carrying fast small ripples, so the first peak clearing
+any height threshold arrives near the plateau *edge*, at roughly
+`T_slow/4`, rather than at its centre.
+
 The time-averaged populations remain in the library as a validated
 function and as a sanity check against long numerical time averages. They
 are not used to produce results.

@@ -122,9 +122,11 @@ python scripts/barrier_sweep.py --coupling-mev 8.73807
 Baseline uniform wire: first peak of `P_8` at 5.041 ħ/t = 0.380 ps.
 
 Barrier at the physical height: `T_slow` = 6.2e7 to 1.2e8 ħ/t, that is
-4.7 to 9.4 µs, an exclusion factor of 3.4e6 to 6.9e6 against the uniform
-wire. Both values are measured, not extrapolated. The fitted exponent
-over the upper range is 5.63.
+4.7 to 9.4 µs for the full there-and-back period, so a **one-way crossing
+time of 2.3 to 4.7 µs**. The exclusion factor against the uniform wire is
+3.4e6 to 6.9e6 and is unaffected by that factor of two. Both values are
+measured, not extrapolated. The fitted exponent over the upper range is
+5.63. See `methods.md` on the period-versus-crossing-time distinction.
 
 These are order-of-magnitude statements about a frozen, closed,
 dissipationless chain; `1/T_slow` is an upper bound on what coherent
