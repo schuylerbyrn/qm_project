@@ -100,8 +100,9 @@ def save_figure(x: np.ndarray, energies: np.ndarray, wavefunctions: np.ndarray, 
     """Plot the potential with the doublet, and the two lowest wavefunctions."""
     figure, (top, bottom) = plt.subplots(2, 1, figsize=(6, 7), sharex=True)
     top.plot(x, quartic_double_well(x, args.v_b, half), color="k", label="V(x)")
+    doublet = rf"$E_0, E_1$ ($\Delta$ = {energies[1] - energies[0]:.3g} meV)"
     for n in (0, 1):
-        top.axhline(energies[n], ls="--", lw=1, color=f"C{n}", label=f"$E_{n}$")
+        top.axhline(energies[n], ls="--", lw=1, color=f"C{n}", label=doublet if n else None)
     top.set_ylim(0, 1.5 * args.v_b)
     top.set_ylabel("energy (meV)")
     top.legend()
