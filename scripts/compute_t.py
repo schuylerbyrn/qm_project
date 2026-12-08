@@ -5,7 +5,11 @@ well by finite differences, reports the tunnelling doublet and the implied
 coupling t = (E1 - E0) / 2, and checks that the splitting is converged in
 both grid spacing and domain size.
 
+The defaults are the confirmed parameterization: R_OO = 2.7 Angstrom,
+r_OH = 1.05 Angstrom, V_b = 5.24 kcal/mol = 227.23 meV.
+
 Usage:
+    python scripts/compute_t.py
     python scripts/compute_t.py --r-oo 2.75 --r-oh 1.0 --v-b 500
 """
 
@@ -33,9 +37,9 @@ CONVERGENCE_TOLERANCE = 0.01
 def parse_args() -> argparse.Namespace:
     """Parse the command-line options."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--r-oo", type=float, required=True, help="O-O distance (Angstrom)")
-    parser.add_argument("--r-oh", type=float, required=True, help="O-H bond length (Angstrom)")
-    parser.add_argument("--v-b", type=float, required=True, help="barrier height (meV)")
+    parser.add_argument("--r-oo", type=float, default=2.7, help="O-O distance (Angstrom)")
+    parser.add_argument("--r-oh", type=float, default=1.05, help="O-H bond length (Angstrom)")
+    parser.add_argument("--v-b", type=float, default=227.23, help="barrier height (meV)")
     parser.add_argument("--domain", type=float, default=2.0, help="half width L (Angstrom)")
     parser.add_argument("--n-points", type=int, default=4000, help="interior grid points")
     parser.add_argument("--n-states", type=int, default=4, help="states to compute")
