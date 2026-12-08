@@ -37,6 +37,14 @@ ends**, not an absolute potential-of-mean-force value. A literature PMF
 quoted relative to bulk must be converted to a centre-minus-end
 difference before it is used as `δ`.
 
+`b` is fixed from the shape of the aquaporin electrostatic profile rather
+than fitted. A GlpF profile that has decayed to negligible by about 15 Å
+from the centre implies dipole termini roughly 3.4–5.0 Å off the wire
+axis, which is 1.25–1.8 site spacings; 1.5 is used. The conclusion is not
+sensitive to that choice: across `b` = 1.25 to 1.8 the exclusion factor at
+the physical barrier height moves by only about a factor of 4, against the
+six orders of magnitude the barrier itself produces.
+
 For even `N` the profile has two equal maxima at the two central sites;
 for odd `N` a single maximum at the central site. For `N ≤ 4` the profile
 is independent of `b`, because endpoint-zero plus maximum-one already
@@ -92,11 +100,48 @@ used for results is the **slow oscillation period**: `2π` divided by the
 smallest Bohr frequency `|E_n − E_m|` among the eigenstate pairs the
 initial state actually populates, with "populated" meaning weight
 `|c_n|² > weight_tol`. That gap is the tunnelling splitting across the
-barrier, and it closes rapidly as `δ` grows.
+barrier, and it closes rapidly as `δ` grows: `T_slow` follows a power law
+`(δ/t)^p` with `p` tracking `N − 2`, as a perturbative picture that picks
+up one factor of `t/δ` per intermediate site would predict.
+
+Because that number comes from eigenvalue gaps rather than from the site
+probabilities it is meant to summarize, the sweep script also measures the
+same period directly off the `P_R(t)` trace, by taking the lowest
+significant peak of its power spectrum. The two agree to about 0.01
+percent across the whole sweep. The eigenvalue number stays the reported
+one; the trace measurement is a cross-check.
 
 The time-averaged populations remain in the library as a validated
 function and as a sanity check against long numerical time averages. They
 are not used to produce results.
+
+## Parameterization
+
+The confirmed values are
+
+| quantity | value | note |
+| --- | --- | --- |
+| `R_OO` | 2.7 Å | citation pending |
+| `r_OH` | 1.05 Å | citation pending, gives `x₀` = 0.30 Å |
+| `V_b` | 5.24 kcal/mol = 227.23 meV | CCSD(T), citation pending |
+| `N` | 8 | confirmed |
+| `b` | 1.5 site spacings | confirmed, see above |
+| `δ` | 8–9 kcal/mol | confirmed, centre minus end |
+
+These give `t` = 8.7382 meV and `ħ/t` = 75.33 fs, and all four README
+double-well checks pass: `E₀` = 121.8 and `E₁` = 139.3 meV both below
+`V_b` = 227.2; `(E₂−E₁)/Δ` = 9.5; the localized combinations sit at
+∓0.2496 Å against `x₀` = 0.30 Å; and `Δ` is converged to eight figures
+under both grid refinement and domain enlargement.
+
+`δ` = 8–9 kcal/mol is a **centre-minus-end** height, not the ~10 kcal/mol
+peak of the published profile. That profile is about 30 Å wide while the
+eight-water wire spans only 19.2 Å, so the terminal waters already sit at
+roughly 11–21 percent of the peak, and it is the difference across the
+wire that enters the model. In reduced units this is `δ/t` ≈ 40–45, which
+is **inside** the directly resolvable sweep range, so the headline numbers
+are measured rather than extrapolated. The fit and extrapolation remain in
+the sweep script for barrier heights that fall outside the range.
 
 ## Determining `t`
 
@@ -135,17 +180,32 @@ returning zero, and the `compute_t.py` script exits with an explanation.
 **Chain-side degeneracy limit.** The slow period is `2π` over a tunnelling
 splitting that falls off as a power of `δ/t`. For `N = 8`, `b = 1.5` the
 splitting underflows double precision at about `δ/t = 300`, beyond which
-the time-average and slow-period routines raise a degeneracy error. With a
-coupling of order 0.5 meV, literature barriers of 6–30 kcal/mol correspond
-to `δ/t` of several hundred to several thousand — that is, **above the
-directly resolvable range**. The sweep script therefore fits the resolved
-range and extrapolates, labelling every extrapolated number as such.
+the time-average and slow-period routines raise a degeneracy error. With the
+confirmed coupling of 8.7382 meV the physical barrier is at `δ/t` ≈ 40–45,
+comfortably inside the resolvable range, so the reported numbers are
+measured. The sweep script still fits the resolved range and can
+extrapolate, labelling any extrapolated number as such, for barriers that
+would fall outside.
+
+**Short-time underflow in the far-site population.** For a chain started
+at site 1, `P_N(t)` grows as `t^(2(N−1))` at short times — `t^14` for
+`N = 8` — which underflows the double-precision cancellation floor. The
+opening stretch of such a trace is round-off noise at the 1e-33 level,
+and that noise has local maxima of its own. The first-peak routine
+therefore requires a maximum to reach a fraction of the trace maximum
+before it counts, defaulting to 1e-6 of it. Without that rule the
+reported time was grid-dependent: a fine grid put enough samples in the
+noise region to form a maximum there while a coarse grid did not, giving
+a plausible-looking but wrong answer that changed with the sampling. The
+threshold is relative rather than absolute so that it still works for the
+heavily suppressed traces at large `δ`, whose true peak may itself be
+only ~1e-9 while the noise floor stays absolute.
 
 **The first-peak time stops being a transport time.** At large `δ` the
 far-end population still has a first local maximum, but its amplitude is
-negligible: at `δ/t = 100`, `N = 8`, the first peak sits at `0.26 ħ/t`
-while the largest far-side probability reached anywhere in the window is
-about 2e-9. That early maximum is a fast small ripple, not the arrival of
+negligible: at `δ/t = 60`, `N = 8`, the first peak sits below
+`0.5 ħ/t` while the largest far-side probability reached anywhere in the
+window is about 1e-7. That early maximum is a fast small ripple, not the arrival of
 the proton, and the peak time falling with `δ` must not be read as faster
 transport. The first-peak time is meaningful only while the far-side
 probability is of order one.
