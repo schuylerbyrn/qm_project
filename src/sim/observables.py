@@ -332,10 +332,40 @@ def slow_oscillation_period(
     -----
     Invariants:
 
-    - This is a **full** period: the population returns to where it
-      started after ``T_slow``, so a one-way transfer from one end of the
-      chain to the other takes ``T_slow / 2``. Do not read the returned
-      value as a crossing time.
+    - This is a **full** period, not a one-way transfer time: it is the
+      cycle of the slowest populated beat, so a crossing from one end of
+      the chain to the other takes about ``T_slow / 2``. Do not read the
+      returned value itself as a crossing time.
+
+      Only the *slow component* of the populations is periodic with
+      ``T_slow``. The full population vector returns to its initial value
+      after ``T_slow`` only when a single Bohr frequency is populated,
+      exactly at ``N = 2`` (to ``1e-14``) and approximately for a strongly
+      suppressed barrier. On a general chain the faster modes are not
+      commensurate with the slow beat and it does not return: for
+      ``N = 8``, ``b = 1.5``, the largest site-population error after one
+      ``T_slow`` is ``0.78`` at ``delta = 0``, ``0.72`` at
+      ``delta / t = 5`` and ``0.037`` at ``delta / t = 44.7``.
+
+    - How close the crossing is to ``T_slow / 2``: taking the arrival as
+      the time at which the far-side probability is largest within one
+      period, for ``N = 8``, ``b = 1.5``, the arrival divided by
+      ``T_slow`` is ``0.5386`` at ``delta / t = 1``, ``0.5180`` at 2,
+      ``0.5205`` at 5, ``0.4748`` at 10, ``0.5118`` at 20, ``0.4964`` at
+      44.7 and ``0.50013`` at 100. So the arrival sits within about 8
+      percent of ``T_slow / 2`` for ``delta / t >= 1`` and tightens
+      towards it as the barrier grows and the dynamics becomes a clean
+      two-level beat -- but not monotonically point by point, so a test
+      wanting to cover the whole range needs a tolerance near 10 percent,
+      and 1 percent holds only for ``delta / t`` of roughly 40 and above.
+
+    - Locating that arrival needs the **maximum** of the far-side trace,
+      not :func:`first_peak_time`: ``P_R(t)`` sits on a broad plateau
+      spanning roughly ``0.25`` to ``0.75`` of the period and carrying
+      fast small ripples, so the first peak clearing any height threshold
+      lands on the plateau's leading edge near ``T_slow / 4`` rather than
+      at its centre (at ``delta / t = 5`` a ``0.5`` threshold gives
+      ``274`` against the correct ``1225``).
     - Uniform chain with ``N = 2`` and the proton on site 0: both weights
       are ``1 / 2``, the gap is exactly ``2``, so the period is exactly
       ``pi`` -- the Rabi period of ``sin^2 t``, whose complete transfer
