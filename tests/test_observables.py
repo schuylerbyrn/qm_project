@@ -827,23 +827,42 @@ def test_two_site_population_returns_only_after_the_full_period():
     assert_allclose(far[1], 0.0, atol=1e-14)
 
 
-@pytest.mark.parametrize("delta, rel_tol", [(5.0, 0.03), (44.7, 0.01)])
-def test_far_side_probability_peaks_at_half_the_slow_period(delta, rel_tol):
-    """Docstring: a one-way transfer from one end of the chain to the other
-    takes T_slow / 2. On the N = 8, b = 1.5 barrier chain the maximum of
-    P_R(t) falls at about half the reported period.
-
-    The maximum is located with argmax, not first_peak_time: P_R sits on a
-    broad rippled plateau, so the first qualifying local maximum lands on the
-    plateau's leading edge rather than at its centre.
-    """
-    n = 8
+def arrival_ratio(delta, n=8, n_points=20001):
+    """r = arrival / T_slow, where the arrival is the time of the largest
+    far-side probability within one period. Located with argmax, not
+    first_peak_time: see the plateau test below."""
     h = barrier_h(n, delta)
     period = slow_oscillation_period(h, localized_state(n, 0))
-    times, far = far_side_trace(h, n, 20001, period)
-    t_max = times[int(np.argmax(far))]
-    assert abs(t_max / period - 0.5) < rel_tol
+    times, far = far_side_trace(h, n, n_points, period)
+    return times[int(np.argmax(far))] / period, far
+
+
+@pytest.mark.parametrize("delta", [1.0, 2.0, 5.0, 10.0, 20.0, 44.7, 100.0])
+def test_arrival_ratio_within_the_documented_whole_range_bound(delta):
+    """Docstring: with r = arrival / T_slow, |r - 0.5| <= 0.04 for
+    delta/t >= 1, and a test covering the whole range should allow
+    |r - 0.5| <= 0.05. Asserted against the documented bound rather than a
+    hand-picked number, because the approach to 0.5 is not monotone."""
+    r, far = arrival_ratio(delta)
+    assert abs(r - 0.5) <= 0.05
     assert far.max() > 0.5
+
+
+@pytest.mark.parametrize("delta", [44.7, 100.0])
+def test_arrival_ratio_tight_bound_for_tall_barriers(delta):
+    """Docstring: |r - 0.5| <= 0.005 holds only for delta/t of roughly 40 and
+    above, where the dynamics is a clean two-level beat."""
+    r, _ = arrival_ratio(delta)
+    assert abs(r - 0.5) <= 0.005
+
+
+def test_arrival_ratio_tight_bound_fails_at_small_delta():
+    """Docstring: the 0.005 bound holds only above delta/t of about 40. At
+    delta/t = 1 and 10 the ratio is an order of magnitude further off, which
+    is why the whole-range bound is 0.05."""
+    for delta in [1.0, 10.0]:
+        r, _ = arrival_ratio(delta)
+        assert abs(r - 0.5) > 0.005
 
 
 def test_tall_barrier_transfer_is_essentially_complete_and_reversible():
@@ -857,6 +876,59 @@ def test_tall_barrier_transfer_is_essentially_complete_and_reversible():
     assert far.max() > 0.99
     assert far[-1] < 0.1
     assert far[0] < 1e-6
+
+
+@pytest.mark.parametrize("delta, returns", [(0.0, False), (5.0, False),
+                                            (44.7, True)])
+def test_population_returns_after_a_full_period_only_in_the_two_level_limit(
+    delta, returns
+):
+    """Docstring: only the slow component is periodic with T_slow. The full
+    population vector returns after T_slow only when a single Bohr frequency
+    is populated. For N = 8, b = 1.5 the largest site-population error after
+    one T_slow is 0.78 at delta = 0, 0.72 at delta/t = 5 and 0.037 at
+    delta/t = 44.7."""
+    n = 8
+    h = barrier_h(n, delta) if delta else uniform_h(n)
+    psi0 = localized_state(n, 0)
+    period = slow_oscillation_period(h, psi0)
+    pops = site_populations(propagate(h, psi0, np.array([0.0, period])))
+    error = np.max(np.abs(pops[1] - pops[0]))
+    if returns:
+        assert error < 0.1
+    else:
+        assert error > 0.5
+
+
+def test_far_side_plateau_spans_the_middle_half_of_the_period():
+    """Docstring: P_R(t) sits on a broad plateau spanning roughly 0.25 to
+    0.75 of the period. Measured at delta/t = 44.7 with the half-maximum as
+    the plateau edge."""
+    delta = 44.7
+    n = 8
+    h = barrier_h(n, delta)
+    period = slow_oscillation_period(h, localized_state(n, 0))
+    times, far = far_side_trace(h, n, 20001, period)
+    above = times[far >= 0.5 * far.max()] / period
+    assert above.min() == pytest.approx(0.247, abs=0.02)
+    assert above.max() == pytest.approx(0.753, abs=0.02)
+    assert above.max() - above.min() == pytest.approx(0.5, abs=0.04)
+
+
+def test_first_peak_time_lands_on_the_plateau_edge_not_its_centre():
+    """Docstring: locating the arrival needs the maximum of the far-side
+    trace, not first_peak_time, which with a 0.5 height threshold lands on
+    the plateau's leading edge (274 against the correct 1225 at
+    delta/t = 5)."""
+    n = 8
+    h = barrier_h(n, 5.0)
+    period = slow_oscillation_period(h, localized_state(n, 0))
+    times, far = far_side_trace(h, n, 20001, period)
+    arrival = times[int(np.argmax(far))]
+    edge = first_peak_time(times, far, 0.5)
+    assert edge < arrival
+    assert edge < 0.25 * period
+    assert arrival / edge > 3.0
 
 
 def test_half_period_beats_the_naive_crossing_time_reading():
