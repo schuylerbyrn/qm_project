@@ -84,17 +84,26 @@ def propagate(
     ----------
     hamiltonian : numpy.ndarray
         Real symmetric matrix, shape ``(N, N)``, in units of ``t``, with
-        ``N >= 1``. Symmetry is checked, because the eigensolver reads only
+        ``N >= 1``. Any real dtype convertible to ``float64`` is accepted,
+        including integer arrays. Symmetry is checked, because the eigensolver reads only
         one triangle: the matrix is rejected unless
         ``max |H - H.T| <= 1e-10``. It need not be tridiagonal.
     initial_state : numpy.ndarray
-        State vector at ``t = 0``, shape ``(N,)``, real or complex,
-        dimensionless. It must already be normalized: the call is rejected
+        State vector at ``t = 0``, shape ``(N,)``, dimensionless. Any
+        dtype NumPy can convert to ``complex128`` is accepted, including
+        integer arrays such as ``numpy.array([1, 0, 0])``, float arrays,
+        and complex arrays; the conversion happens before any arithmetic,
+        so integer input gives the same result as its float equivalent. It
+        must already be normalized: the call is rejected
         unless ``|sum_j |psi_j|^2 - 1| <= 1e-10``. The state is never
         renormalized silently.
     times : numpy.ndarray
         Times at which to evaluate the state, shape ``(M,)``, real, in
-        units of ``hbar / t``, with ``M >= 1``. Any sign is allowed, and
+        units of ``hbar / t``, with ``M >= 1``. Any real dtype NumPy can
+        convert to ``float64`` is accepted, including integer arrays such
+        as ``numpy.arange(100)``, which are converted before any
+        arithmetic and so suffer no integer-division or dtype-propagation
+        surprise. Any sign is allowed, and
         the values need be neither sorted nor uniformly spaced. Repeated
         values give identical rows.
 
