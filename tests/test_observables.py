@@ -1,5 +1,7 @@
 """Contract tests for :mod:`sim.observables`."""
 
+import functools
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -928,6 +930,182 @@ def test_uniform_spacing_requires_positive_mean_step():
     times = np.array([0.0, -1.0, -2.0, -3.0, -4.0])
     with pytest.raises(ValueError):
         first_peak_time(times, np.array([0.0, 1.0, 0.0, 0.0, 0.0]))
+
+
+@functools.lru_cache(maxsize=None)
+def far_site_trace(n_points, delta=0.0, t_max=60.0, n=8):
+    """P_N(t), the population of the last site, for the N-site chain started
+    at site 0. This is the trace whose short-time underflow caused the
+    grid-dependence bug."""
+    times = np.linspace(0.0, t_max, n_points)
+    h = barrier_h(n, delta) if delta else uniform_h(n)
+    pops = site_populations(propagate(h, localized_state(n, 0), times))
+    return times, pops[:, -1]
+
+
+def peak_of(n_points, delta=0.0, **kwargs):
+    """first_peak_time of that trace."""
+    times, trace = far_site_trace(n_points, delta)
+    return first_peak_time(times, trace, **kwargs)
+
+
+# --- Regression: grid independence, the invariant the threshold protects ---
+
+FINE_GRIDS = [5001, 20001, 60001, 200001]
+
+
+def test_grid_independence_uniform_chain():
+    """Docstring: with the default threshold the answer is stable under grid
+    refinement; for the uniform N = 8 chain over [0, 60] it is 5.0406 at
+    M = 1001 and 5.0409 at M = 200001, agreeing to better than 1e-3 across
+    more than two decades of dt."""
+    values = [peak_of(m) for m in [1001] + FINE_GRIDS]
+    assert_allclose(values, 5.0409, atol=1e-3)
+    fine = values[1:]
+    assert max(fine) - min(fine) < 1e-4
+
+
+@pytest.mark.parametrize("delta, expected", [(44.7, 0.5665), (100.0, 0.2562)])
+def test_grid_independence_suppressed_barrier(delta, expected):
+    """Docstring: the same stability must hold for heavily suppressed traces,
+    whose true peak is itself tiny. Only the fine grids are compared: at
+    dt = 6e-2 a feature at t ~ 0.26 is honestly undersampled."""
+    values = [peak_of(m, delta) for m in FINE_GRIDS]
+    assert_allclose(values, expected, atol=5e-3)
+    assert max(values) - min(values) < 5e-3
+
+
+def test_zero_threshold_reproduces_the_old_grid_dependent_answer():
+    """Docstring: passing 0 accepts any interior local maximum, restoring the
+    old rule. On a fine grid that rule locks onto the 1e-33 round-off noise
+    at the start of the trace instead of the true peak near 5.04."""
+    wrong = peak_of(60001, min_relative_height=0.0)
+    assert wrong == pytest.approx(0.0028894, abs=1e-5)
+    assert peak_of(60001) == pytest.approx(5.0409, abs=1e-3)
+
+
+def test_zero_threshold_noise_pick_is_genuinely_in_the_underflow_region():
+    """The old answer sat where the population is round-off noise, far below
+    any physical value; the default threshold rejects exactly that."""
+    times, trace = far_site_trace(60001)
+    wrong = peak_of(60001, min_relative_height=0.0)
+    k = int(np.argmin(np.abs(times - wrong)))
+    assert trace[k] < 1e-30
+    assert trace[k] < 1e-6 * trace.max()
+
+
+def test_suppressed_regime_still_finds_a_genuine_tiny_peak():
+    """Docstring: a relative threshold is used so that heavily suppressed
+    traces still work. At delta = 100 the reported peak is about 1e-5 of the
+    trace maximum, far above the absolute 1e-32 noise floor."""
+    times, trace = far_site_trace(60001, 100.0)
+    t_peak = peak_of(60001, 100.0)
+    k = int(np.argmin(np.abs(times - t_peak)))
+    assert trace[k] >= 1e-6 * trace.max()
+    assert trace[k] / trace.max() < 1e-3
+    assert trace[k] > 1e-25
+    assert trace[:k].min() < 1e-30
+
+
+# --- The min_relative_height parameter ---
+
+def test_default_threshold_is_one_part_in_a_million():
+    """Docstring: the default is 1e-6."""
+    assert peak_of(60001) == pytest.approx(
+        peak_of(60001, min_relative_height=1e-6), abs=1e-12
+    )
+
+
+@pytest.mark.parametrize("threshold", [0.0, 1e-12, 1e-6, 0.5, 1.0])
+def test_threshold_endpoints_and_interior_are_accepted(threshold):
+    """Docstring: min_relative_height must satisfy 0 <= x <= 1; both
+    endpoints are valid."""
+    times = np.arange(5.0)
+    trace = np.array([0.0, 1.0, 0.0, 0.0, 0.0])
+    assert first_peak_time(times, trace, threshold) == pytest.approx(1.0, abs=1e-12)
+
+
+def test_threshold_is_a_non_strict_inequality():
+    """Docstring: a candidate must reach at least
+    min_relative_height * max(population), a non-strict inequality. With
+    threshold 1.0 a maximum that equals the trace maximum still counts."""
+    times = np.arange(5.0)
+    trace = np.array([0.0, 1.0, 0.0, 0.0, 0.0])
+    assert first_peak_time(times, trace, 1.0) == pytest.approx(1.0, abs=1e-12)
+
+
+def test_threshold_rejects_a_maximum_just_below_it():
+    """Docstring: candidates below the threshold are skipped; the next
+    qualifying maximum is reported instead."""
+    times = np.arange(7.0)
+    trace = np.array([0.0, 0.1, 0.0, 0.0, 1.0, 0.0, 0.0])
+    assert first_peak_time(times, trace, 0.05) == pytest.approx(1.0, abs=1e-12)
+    assert first_peak_time(times, trace, 0.5) == pytest.approx(4.0, abs=1e-12)
+
+
+def test_lowering_the_threshold_can_only_move_the_answer_earlier():
+    """Docstring: lowering min_relative_height can only move the answer
+    earlier or leave it unchanged, since it only admits extra candidates."""
+    thresholds = [0.0, 1e-12, 1e-9, 1e-6, 1e-3, 0.1, 0.5]
+    values = [peak_of(60001, min_relative_height=x) for x in thresholds]
+    assert np.all(np.diff(values) >= -1e-12)
+
+
+def test_raises_when_nothing_clears_the_threshold():
+    """Docstring: ValueError if the only maxima are below
+    min_relative_height * max(population)."""
+    times = np.arange(5.0)
+    trace = np.array([0.0, 1.0, 0.0, 0.0, 5.0])
+    with pytest.raises(ValueError):
+        first_peak_time(times, trace, 1.0)
+
+
+def test_raises_when_the_whole_trace_is_below_the_threshold():
+    """Docstring: the same ValueError covers a trace whose interior maxima
+    are all tiny compared with a later global maximum."""
+    times = np.arange(9.0)
+    trace = np.array([0.0, 1e-9, 0.0, 2e-9, 0.0, 1e-9, 0.0, 0.0, 1.0])
+    with pytest.raises(ValueError):
+        first_peak_time(times, trace, 1e-6)
+
+
+@pytest.mark.parametrize("bad", [-0.1, -1e-16, 1.0000001, 2.0, np.nan, np.inf,
+                                 -np.inf])
+def test_threshold_out_of_range_raises(bad):
+    """Docstring: ValueError if min_relative_height is outside [0, 1] or not
+    finite."""
+    times = np.arange(5.0)
+    trace = np.array([0.0, 1.0, 0.0, 0.0, 0.0])
+    with pytest.raises(ValueError):
+        first_peak_time(times, trace, bad)
+
+
+@pytest.mark.parametrize("bad", ["0.5", None, 0.5 + 0.0j, [0.5],
+                                 np.array([0.5])])
+def test_threshold_non_real_raises_typeerror(bad):
+    """Docstring: TypeError if min_relative_height is not an instance of
+    numbers.Real."""
+    times = np.arange(5.0)
+    trace = np.array([0.0, 1.0, 0.0, 0.0, 0.0])
+    with pytest.raises(TypeError):
+        first_peak_time(times, trace, bad)
+
+
+def test_threshold_accepts_integer_and_numpy_reals():
+    """Docstring: any instance of numbers.Real in [0, 1]."""
+    times = np.arange(5.0)
+    trace = np.array([0.0, 1.0, 0.0, 0.0, 0.0])
+    for value in [0, 1, np.float64(0.5), np.float32(0.5)]:
+        assert first_peak_time(times, trace, value) == pytest.approx(1.0, abs=1e-12)
+
+
+def test_rabi_anchor_is_threshold_independent():
+    """Docstring: for the N = 2 uniform chain the threshold is irrelevant,
+    because that trace has no underflow region."""
+    times, trace = rabi_trace(601)
+    for threshold in [0.0, 1e-6, 0.5, 1.0]:
+        assert_allclose(first_peak_time(times, trace, threshold), np.pi / 2,
+                        atol=1e-5)
 
 
 def test_mirror_symmetry_holds_at_round_off_level():
