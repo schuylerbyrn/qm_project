@@ -2,6 +2,7 @@
 
 import math
 from decimal import Decimal
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -412,3 +413,37 @@ def test_profile_rejects_non_real_b(bad):
     covers strings (even numeric ones), None, and complex values."""
     with pytest.raises(TypeError):
         dipole_barrier_profile(7, bad)
+
+
+# --------------------------------------------------------------------------
+# Revision 3: Fraction b, and the exact-parabola claim for N = 3 and N = 4
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("frac", [Fraction(3, 2), Fraction(1, 4), Fraction(2, 1)])
+def test_profile_accepts_fraction_b(frac):
+    """Docstring: b must be an instance of numbers.Real, explicitly including
+    fractions.Fraction."""
+    f = dipole_barrier_profile(7, frac)
+    assert_allclose(f, dipole_barrier_profile(7, float(frac)), atol=1e-15)
+    assert f[0] == 0.0
+    assert f.max() == 1.0
+
+
+def test_fraction_b_obeys_the_usual_invariants():
+    """A Fraction b must give a profile satisfying every documented invariant."""
+    f = dipole_barrier_profile(8, Fraction(3, 2))
+    assert f[0] == 0.0 and f[-1] == 0.0
+    assert f.max() == 1.0
+    assert_allclose(f, f[::-1], atol=1e-15)
+    assert np.all(np.diff(f[:4]) > 0.0)
+
+
+@pytest.mark.parametrize("n", [3, 4])
+@pytest.mark.parametrize(
+    "b", [0.001, 0.01, 0.1, 0.5, 1.0, 2.0, 100.0, 1e6, Fraction(1, 3)]
+)
+def test_short_chains_equal_the_parabola_exactly_at_every_b(n, b):
+    """Docstring: for N = 3 and N = 4 the profile equals the limiting parabola
+    exactly at every b (deviation 0.0), because only two distinct |j - c|
+    values occur."""
+    assert max_parabola_deviation(n, b) == 0.0
