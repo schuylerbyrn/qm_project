@@ -83,9 +83,13 @@ def kcal_per_mol_to_mev(energy: np.ndarray | float) -> np.ndarray | float:
     Raises
     ------
     ValueError
-        If ``energy`` contains ``nan`` or ``inf``.
+        If ``energy`` contains ``nan`` or ``inf``, or holds entries NumPy
+        cannot parse as numbers, such as the string ``"a"`` (NumPy parses
+        strings, so a numeric string such as ``"1.5"`` is accepted as its
+        value). This matches ``sim.hamiltonian.chain_hamiltonian``.
     TypeError
-        If ``energy`` is complex or cannot be converted to ``float64``.
+        If ``energy`` is complex, or holds an object NumPy refuses to
+        convert to ``float`` at all.
 
     Notes
     -----

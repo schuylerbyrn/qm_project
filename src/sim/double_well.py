@@ -256,9 +256,16 @@ def double_well_spectrum(
     meV at ``V_b = 500``, ``7.0e-2`` at ``V_b = 1000``, ``5.4e-5`` at
     ``V_b = 3000``, ``3.2e-7`` at ``V_b = 5000`` (already varying by
     about 1.5 percent between ``M = 2000`` and ``M = 8000``, so only
-    one or two digits are meaningful), and **exactly** ``0.0`` from
-    about ``V_b = 8000`` meV upward, where the solver returns two
-    identical eigenvalues. In that collapsed regime
+    one or two digits are meaningful).
+
+    Beyond that the returned splitting is pure numerical noise and must
+    not be pinned down by a test. At ``V_b = 8000`` meV and
+    ``M = 4000`` it is still positive but meaningless, and it depends on
+    how many states were requested: ``3.18e-9`` meV for ``n_states = 2``,
+    ``1.83e-9`` for ``n_states = 3``, and exactly ``0.0`` for the default
+    ``n_states = 4``, because the eigensolver's bisection takes a
+    different path. By ``V_b = 10000`` meV it is exactly ``0.0`` for
+    every ``n_states``. When it does collapse to zero,
     :func:`coupling_from_splitting` raises ``ValueError`` rather than
     returning zero, so the failure is loud. Treat ``V_b`` above roughly
     ``3000`` meV on this grid as unresolved. Refining the grid *raises*
