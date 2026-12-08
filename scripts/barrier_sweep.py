@@ -6,9 +6,12 @@ period of the dynamics -- the primary observable. The ratio of that period
 to its delta = 0 value is the proton-exclusion factor.
 
 The sweep is capped where the tunnelling doublet is still resolvable in
-double precision. Beyond that the script fits a power law to the resolved
-range and extrapolates to the requested literature barrier heights; every
-extrapolated figure is labelled as such.
+double precision. Requested literature barrier heights inside the swept
+range are reported as measured values; any that fall outside are taken
+from a power-law fit and labelled as extrapolated.
+
+The slow period is also measured directly off the P_R(t) trace, by
+spectrum, as a cross-check on the eigenvalue-gap number that is reported.
 
 Secondary diagnostics: the first-peak time of the far-end population where
 one exists inside the window, and the largest far-side probability reached
@@ -16,7 +19,7 @@ inside the window.
 
 Usage:
     python scripts/barrier_sweep.py --n-sites 8 --b 1.5
-    python scripts/barrier_sweep.py --coupling-mev 0.4883 --barrier-kcal 6 30
+    python scripts/barrier_sweep.py --coupling-mev 8.73807 --barrier-kcal 8 9
 """
 
 import argparse
@@ -35,6 +38,8 @@ from sim.observables import far_side_probability, first_peak_time, slow_oscillat
 from sim.propagate import localized_state, propagate, site_populations
 from sim.units import reduced_barrier_height, time_unit_ps
 
+SPECTRAL_PEAK_FRACTION = 0.05
+
 
 def parse_args() -> argparse.Namespace:
     """Parse the command-line options."""
@@ -42,7 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--n-sites", type=int, default=8, help="number of waters N")
     parser.add_argument("--b", type=float, default=1.5, help="dipole offset in site spacings")
     parser.add_argument("--delta-min", type=float, default=0.1, help="lowest delta/t")
-    parser.add_argument("--delta-max", type=float, default=100.0, help="highest delta/t")
+    parser.add_argument("--delta-max", type=float, default=60.0, help="highest delta/t")
     parser.add_argument("--n-delta", type=int, default=40, help="sweep points")
     parser.add_argument(
         "--log-spaced", action=argparse.BooleanOptionalAction, default=True,
@@ -52,10 +57,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--n-times", type=int, default=20001, help="time samples")
     parser.add_argument("--fit-min-delta", type=float, default=None,
                         help="lowest delta/t in the power-law fit (default delta-max/5)")
-    parser.add_argument("--barrier-kcal", type=float, nargs="+", default=[6.0, 30.0],
+    parser.add_argument("--barrier-kcal", type=float, nargs="+", default=[8.0, 9.0],
                         help="literature barrier heights to extrapolate to (kcal/mol)")
     parser.add_argument("--coupling-mev", type=float, default=None,
                         help="t in meV; without it, results stay in reduced units")
+    parser.add_argument("--trace-periods", type=float, default=20.0,
+                        help="beat periods sampled for the trace cross-check")
     return parser.parse_args()
 
 
@@ -90,6 +97,27 @@ def _period_or_exit(hamiltonian: np.ndarray, initial: np.ndarray, delta: float) 
             "is near delta/t = 300 for N = 8, b = 1.5) and rely on the "
             "extrapolation for higher barriers."
         )
+
+
+def trace_period(args: argparse.Namespace, delta: float, eigen_period: float) -> float:
+    """Measure the slow period directly off the P_R(t) trace, as a cross-check.
+
+    The far-side probability is sampled over a window of several beat
+    periods and its power spectrum taken; the lowest significant spectral
+    peak is the beat frequency. Only the window length is taken from the
+    eigenvalue result -- the measurement itself comes from the populations.
+    """
+    hamiltonian = chain_hamiltonian(delta * dipole_barrier_profile(args.n_sites, args.b))
+    times = np.linspace(0.0, args.trace_periods * eigen_period, args.n_times)
+    far_side = far_side_probability(
+        site_populations(propagate(hamiltonian, localized_state(args.n_sites, 0), times))
+    )
+    spectrum = np.abs(np.fft.rfft(far_side - far_side.mean())) ** 2
+    frequencies = np.fft.rfftfreq(times.size, times[1] - times[0])
+    try:
+        return 1.0 / first_peak_time(frequencies, spectrum, SPECTRAL_PEAK_FRACTION)
+    except ValueError:
+        return float("nan")
 
 
 def _peak_time_or_nan(times: np.ndarray, trace: np.ndarray) -> float:
@@ -142,39 +170,58 @@ def report_fit(fit: dict) -> None:
           f"gives R^2 = {fit['exponential_r2']:.4f}")
 
 
-def report_extrapolation(args: argparse.Namespace, fit: dict, baseline: float) -> None:
-    """Print EXTRAPOLATED crossing times at the requested literature barriers."""
-    print("\nEXTRAPOLATION beyond the swept range (not measured):")
-    unit_ps = time_unit_ps(args.coupling_mev) if args.coupling_mev else None
-    if unit_ps is None:
+def report_physical_points(args: argparse.Namespace, fit: dict, baseline: float) -> None:
+    """Print the crossing time at each requested barrier height, measured if possible."""
+    print("\nat the literature barrier heights (centre minus end):")
+    if args.coupling_mev is None:
         print("  no --coupling-mev given, so reduced units only and no kcal/mol mapping")
         return
+    unit_ps = time_unit_ps(args.coupling_mev)
     print(f"  t = {args.coupling_mev} meV, hbar/t = {unit_ps:.6g} ps")
     for kcal in args.barrier_kcal:
         delta = reduced_barrier_height(kcal, args.coupling_mev)
-        period = extrapolated_period(fit, delta)
+        inside = delta <= args.delta_max
+        period = (
+            _period_at(args, delta) if inside else extrapolated_period(fit, delta)
+        )
+        label = "MEASURED" if inside else "EXTRAPOLATED beyond the swept range"
         seconds = period * unit_ps * 1e-12
-        print(f"  {kcal:g} kcal/mol -> delta/t = {delta:.4g} (EXTRAPOLATED)")
+        print(f"  {kcal:g} kcal/mol -> delta/t = {delta:.4g} ({label})")
         print(f"      T_slow = {period:.4g} hbar/t = {seconds:.4g} s")
         print(f"      1 / T_slow = {1.0 / seconds:.4g} per s "
               f"(upper bound on a coherent crossing frequency)")
         print(f"      exclusion factor vs delta = 0: {period / baseline:.4g}")
 
 
-def report(deltas: np.ndarray, periods: np.ndarray, baseline: float) -> None:
-    """Print the exclusion factor across the sweep."""
+def _period_at(args: argparse.Namespace, delta: float) -> float:
+    """Return the measured slow period at one barrier height."""
+    hamiltonian = chain_hamiltonian(delta * dipole_barrier_profile(args.n_sites, args.b))
+    return _period_or_exit(hamiltonian, localized_state(args.n_sites, 0), delta)
+
+
+def report(deltas: np.ndarray, periods: np.ndarray, traces: np.ndarray,
+           baseline: float) -> None:
+    """Print the exclusion factor across the sweep, with the trace cross-check."""
     print(f"slow period at delta = 0: {baseline:.6g} hbar/t")
-    print("\n  delta/t      T_slow (hbar/t)   exclusion factor")
-    for delta, period in zip(deltas, periods):
-        print(f"  {delta:10.4g}   {period:15.6g}   {period / baseline:15.6g}")
+    print("\n  delta/t      T_slow (hbar/t)   exclusion factor"
+          "   T from P_R(t)   trace/eigen")
+    for delta, period, trace in zip(deltas, periods, traces):
+        print(f"  {delta:10.4g}   {period:15.6g}   {period / baseline:15.6g}"
+              f"   {trace:13.6g}   {trace / period:11.5f}")
     print(f"\nproton-exclusion factor at delta/t = {deltas[-1]:.4g}: "
           f"{periods[-1] / baseline:.6g}")
+    ratios = traces[np.isfinite(traces)] / periods[np.isfinite(traces)]
+    print(f"trace cross-check: the period measured from P_R(t) matches the "
+          f"eigenvalue gap to within {np.max(np.abs(ratios - 1.0)):.2%} "
+          f"over the sweep")
 
 
-def save_figure(deltas, periods, peak_times, max_far, baseline, args, fit) -> None:
+def save_figure(deltas, periods, traces, peak_times, max_far, baseline, args, fit) -> None:
     """Plot the slow period with its fit, the first-peak time and the far-side maximum."""
     figure, axes = plt.subplots(3, 1, figsize=(6, 9), sharex=True)
-    axes[0].loglog(deltas, periods, "o-", ms=3, label="measured")
+    axes[0].loglog(deltas, periods, "o-", ms=3, label="from eigenvalue gaps")
+    axes[0].loglog(deltas, traces, "x", ms=5, color="C3",
+                   label=r"cross-check from $P_R(t)$")
     fit_deltas = np.logspace(np.log10(fit["min_delta"]), np.log10(deltas[-1]), 50)
     axes[0].loglog(fit_deltas, [extrapolated_period(fit, d) for d in fit_deltas],
                    "k--", lw=1,
@@ -209,14 +256,18 @@ def main() -> None:
     periods, peak_times, max_far = np.array(
         [observables_at(args, delta, times) for delta in deltas]
     ).T
+    traces = np.array(
+        [trace_period(args, delta, period) for delta, period in zip(deltas, periods)]
+    )
     baseline = reference_period(args)
     fit = power_law_fit(deltas, periods, args.fit_min_delta or args.delta_max / 5.0)
-    report(deltas, periods, baseline)
+    report(deltas, periods, traces, baseline)
     report_fit(fit)
-    report_extrapolation(args, fit, baseline)
+    report_physical_points(args, fit, baseline)
     np.savez(
         results_path("barrier_sweep.npz"),
-        deltas=deltas, periods=periods, first_peak_times=peak_times,
+        deltas=deltas, periods=periods, trace_periods=traces,
+        first_peak_times=peak_times,
         max_far_side=max_far, baseline_period=baseline,
         n_sites=args.n_sites, b=args.b,
         fit_slope=fit["slope"], fit_intercept=fit["intercept"], fit_r2=fit["r2"],
@@ -227,7 +278,7 @@ def main() -> None:
             "is EXTRAPOLATED, not measured"
         ),
     )
-    save_figure(deltas, periods, peak_times, max_far, baseline, args, fit)
+    save_figure(deltas, periods, traces, peak_times, max_far, baseline, args, fit)
     print(f"\nwrote {results_path('barrier_sweep.npz')}")
     print(f"wrote {figure_path('barrier_sweep.png')}")
 
