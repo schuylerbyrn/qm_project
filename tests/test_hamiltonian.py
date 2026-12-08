@@ -1,10 +1,18 @@
 """Contract tests for :mod:`sim.hamiltonian`."""
 
+import warnings
+from decimal import Decimal
+from fractions import Fraction
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
 from sim.hamiltonian import chain_hamiltonian, uniform_chain_spectrum
+
+COMPLEX_WARNING = getattr(
+    getattr(np, "exceptions", np), "ComplexWarning", Warning
+)
 
 
 # --------------------------------------------------------------------------
@@ -277,5 +285,127 @@ def test_spectrum_raises_on_too_few_sites(bad):
 @pytest.mark.parametrize("bad", [3.0, 2.5, "4", None])
 def test_spectrum_raises_on_non_integer(bad):
     """Docstring: TypeError if n_sites is not an integer."""
+    with pytest.raises(TypeError):
+        uniform_chain_spectrum(bad)
+
+
+# --------------------------------------------------------------------------
+# Revision 2: complex rejection, accepted real inputs, Integral n_sites
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        np.array([1 + 0j]),
+        np.array([1 + 0j, 2 + 0j]),
+        np.array([0.0, 1.0], dtype=np.complex64),
+        np.array([1j, 2.0]),
+        [1 + 0j, 2.0],
+        [complex(3, 0)],
+    ],
+)
+def test_complex_rejected_even_with_zero_imaginary_part(bad):
+    """Docstring: complex input is rejected rather than truncated, even when
+    the imaginary part is zero; the error is TypeError."""
+    with pytest.raises(TypeError):
+        chain_hamiltonian(bad)
+
+
+def test_complex_rejection_emits_no_complex_warning():
+    """Docstring: complex values are never silently truncated to their real
+    part, so the old casting warning path must be gone."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(TypeError):
+            chain_hamiltonian(np.array([1 + 0j]))
+    assert not [w for w in caught if issubclass(w.category, COMPLEX_WARNING)]
+
+
+def test_accepts_decimal_entries():
+    """Docstring: decimal.Decimal is explicitly listed as accepted."""
+    h = chain_hamiltonian([Decimal("1.5"), Decimal("-2"), Decimal("0")])
+    assert h.dtype == np.float64
+    assert_allclose(np.diag(h), [1.5, -2.0, 0.0], atol=0.0)
+
+
+def test_accepts_numeric_strings():
+    """Docstring: numeric strings such as "1.5" are explicitly accepted."""
+    h = chain_hamiltonian(np.array(["1.5", "-2.0", "0"]))
+    assert h.dtype == np.float64
+    assert_allclose(np.diag(h), [1.5, -2.0, 0.0], atol=0.0)
+
+
+@pytest.mark.parametrize(
+    "dtype", [np.float32, np.float64, np.int16, np.int64, np.uint8]
+)
+def test_accepts_real_numpy_scalar_dtypes(dtype):
+    """Docstring: real NumPy scalars are accepted and converted to float."""
+    h = chain_hamiltonian(np.array([1, 2, 3], dtype=dtype))
+    assert h.dtype == np.float64
+    assert_allclose(np.diag(h), [1.0, 2.0, 3.0], atol=0.0)
+
+
+def test_accepts_sequence_of_numpy_scalars():
+    """Real NumPy scalar objects in a list are real numbers too."""
+    h = chain_hamiltonian([np.float32(0.5), np.int64(-1)])
+    assert_allclose(np.diag(h), [0.5, -1.0], atol=1e-7)
+
+
+@pytest.mark.parametrize(
+    "bad", [[0.0, None], [None], [None, 1.0, 2.0]]
+)
+def test_none_becomes_nan_and_raises_valueerror(bad):
+    """Docstring: None is converted by NumPy to nan, which is non-finite and
+    therefore a ValueError."""
+    with pytest.raises(ValueError):
+        chain_hamiltonian(bad)
+
+
+@pytest.mark.parametrize("bad", [[object(), 1.0], [{"a": 1}, 2.0]])
+def test_unconvertible_object_raises_typeerror(bad):
+    """Docstring: TypeError if an entry is an object NumPy refuses to convert
+    to float at all."""
+    with pytest.raises(TypeError):
+        chain_hamiltonian(bad)
+
+
+@pytest.mark.parametrize(
+    "n", [np.int64(5), np.int32(5), np.int16(5), np.uint8(5), int(5)]
+)
+def test_spectrum_accepts_integral_types(n):
+    """Docstring: Python int and NumPy integer scalars are accepted."""
+    energies, v = uniform_chain_spectrum(n)
+    assert energies.shape == (5,)
+    assert v.shape == (5, 5)
+
+
+def test_spectrum_accepts_bool_true_as_one_site():
+    """Docstring: bool is accepted, counting as 0 or 1; True means N = 1."""
+    energies, v = uniform_chain_spectrum(True)
+    assert energies.shape == (1,)
+    assert_allclose(energies, [0.0], atol=1e-14)
+
+
+def test_spectrum_bool_false_is_zero_sites_and_raises_valueerror():
+    """Docstring: bool counts as 0 or 1, and N < 1 is a ValueError."""
+    with pytest.raises(ValueError):
+        uniform_chain_spectrum(False)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        3.0,
+        np.float64(3.0),
+        np.float32(3.0),
+        Decimal(3),
+        Fraction(3, 1),
+        [3],
+        np.array([3]),
+    ],
+)
+def test_spectrum_rejects_non_integral_types(bad):
+    """Docstring: TypeError if n_sites is not an instance of numbers.Integral;
+    whole-valued floats such as 3.0 are still rejected."""
     with pytest.raises(TypeError):
         uniform_chain_spectrum(bad)
