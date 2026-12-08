@@ -135,9 +135,27 @@ the arrival as the time at which `P_R` is largest over one slow period:
 | 20 | 6.431e5 | 6.583e5 | 1.024 | 0.9987 |
 | 44.7 | 6.238e7 | 6.193e7 | 0.993 | 0.9999 |
 
-The agreement holds for `δ/t ≥ 1`. It fails at `δ = 0`, where the uniform
-chain has no dominant doublet and many Bohr frequencies contribute, so
-`T_slow/2` overestimates the true arrival at 5.04 by about 1.8x. Note
+How well it agrees depends strongly on the barrier height. Writing
+`r = arrival / T_slow`, so that `r = 1/2` is exact agreement, a dense
+scan of 21 points per band gives:
+
+| `δ/t` band | max `\|r − 0.5\|` | worst at | mean |
+| --- | --- | --- | --- |
+| 1 to 2 | 0.161 | 1.15 | 0.0789 |
+| 2 to 3 | 0.112 | 2.15 | 0.0512 |
+| 3 to 5 | 0.0748 | 3.00 | 0.0362 |
+| 5 to 10 | 0.0323 | 8.00 | 0.0148 |
+| 10 to 20 | 0.0252 | 10.0 | 0.0112 |
+| 20 to 40 | 0.0118 | 20.0 | 0.0047 |
+| 40 to 100 | 0.0022 | 49.0 | 0.0008 |
+
+So the few-percent agreement quoted in the table above is a property of
+the tall-barrier regime: the deviation is within 0.04 of `r = 1/2` only
+from about `δ/t = 5`, and reaches 0.16 between `δ/t` of 1 and 2. At the
+physical operating point, `δ/t ≈ 40` to 45, it is under 0.004. The
+agreement fails completely at `δ = 0`, where the uniform chain has no
+dominant doublet and many Bohr frequencies contribute, so `T_slow/2`
+overestimates the true arrival at 5.04 by about 1.8x. Note
 also that the proton arrives essentially completely at every barrier
 height — max `P_R` never drops below 0.875. The barrier delays the
 crossing; given enough time it does not prevent it, in this closed,
@@ -167,6 +185,10 @@ across an eighty-fold range of sampling density, but it is not smooth in
 0.523, 0.507, 0.491, 0.475, 0.521, 0.501, 0.483, 0.519. The 0.475 at
 `δ/t = 10` in the table above is therefore typical scatter, not an
 outlier.
+
+A bound on a quantity of this kind has to be taken from a dense scan,
+never from a handful of sampled points — a sparse sample will understate
+it, as the seven-point table above does by a factor of four.
 
 The tightening at large `δ` is real and holds band-wide rather than at
 isolated points: over eleven values spanning `δ/t` 40 to 50 the largest

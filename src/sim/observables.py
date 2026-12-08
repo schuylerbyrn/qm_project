@@ -370,11 +370,30 @@ def slow_oscillation_period(
       100            0.500     0.000133
       =============  ========  ===============
 
-      So ``|r - 0.5| <= 0.04`` for ``delta / t >= 1``, equivalently the
-      arrival is within 8 percent *of* ``T_slow / 2`` (4 percent of
-      ``T_slow``). A test covering the whole range should allow
-      ``|r - 0.5| <= 0.05``; ``|r - 0.5| <= 0.005`` holds only for
-      ``delta / t`` of roughly 40 and above.
+      Those seven points are **illustrative only**. They are too sparse
+      to bound anything: a dense scan of 21 points per band (100001
+      samples per period) shows the deviation is far larger between
+      ``delta / t`` of 1 and 5 than any of them suggests.
+
+      =================  ==================  ==========  ========
+      ``delta / t``      ``max |r - 0.5|``   worst at    mean
+      =================  ==================  ==========  ========
+      1 to 2             0.161               1.15        0.0789
+      2 to 3             0.112               2.15        0.0512
+      3 to 5             0.0748              3.00        0.0362
+      5 to 10            0.0323              8.00        0.0148
+      10 to 20           0.0252              10.0        0.0112
+      20 to 40           0.0118              20.0        0.0047
+      40 to 100          0.0022              49.0        0.0008
+      =================  ==================  ==========  ========
+
+      So the arrival is within ``0.17`` of ``0.5`` for
+      ``delta / t >= 1``, within ``0.04`` only from about
+      ``delta / t >= 5``, and within ``0.005`` only above about 40.
+      With headroom for a different eigensolver picking a neighbouring
+      ripple, a test should assert ``|r - 0.5| <= 0.20`` over
+      ``delta / t >= 1``, ``<= 0.05`` from ``delta / t >= 5``, and
+      ``<= 0.005`` above ``delta / t`` of 40.
 
       That deviation is **scatter, not a convergence error**. The plateau
       carries hundreds to thousands of near-equal local maxima -- in the
@@ -394,6 +413,12 @@ def slow_oscillation_period(
       105 they are ``0.0007`` and ``0.0003``. The slow beat comes to
       dominate the plateau and the ripples shrink relative to it, until
       by ``delta / t`` of about 100 essentially one feature is left.
+
+      Because of that scatter, any bound on this quantity has to come
+      from a dense scan over a band of ``delta``. A handful of sampled
+      points will understate it, and did here: the bound stated for
+      ``delta / t >= 1`` was once ``0.04``, derived from the seven
+      points above, and the true figure is four times larger.
 
     - Locating that arrival needs the **maximum** of the far-side trace,
       not :func:`first_peak_time`: ``P_R(t)`` sits on a broad plateau
